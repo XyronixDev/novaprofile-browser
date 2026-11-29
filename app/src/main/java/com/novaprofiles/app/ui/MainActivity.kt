@@ -956,11 +956,15 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                         .background(GoGreen)
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    // The old NovaMark is a white "N" on a transparent
+                    // background — on the white dialog it is invisible, so
+                    // give it the icon's own green behind it.
                     Image(
                         painter = painterResource(R.drawable.ic_launcher_foreground_novaprofile),
                         contentDescription = null,
                         modifier = Modifier
                             .size(60.dp)
+                            .background(GoGreen, RoundedCornerShape(14.dp))
                             .clip(RoundedCornerShape(14.dp))
                     )
                     Spacer(Modifier.width(12.dp))
