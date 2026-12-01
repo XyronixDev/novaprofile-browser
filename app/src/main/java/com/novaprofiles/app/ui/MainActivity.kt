@@ -1108,7 +1108,10 @@ internal fun WaveHeader(content: @Composable () -> Unit) {
  */
 @Composable
 internal fun BottomWave(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.fillMaxWidth().height(56.dp)) {
+    // Taller than the bottom buttons/nav (~56dp) so the wave crest rises
+    // above them and stays visible as a design band behind the content;
+    // at 56dp the buttons covered it almost entirely.
+    Canvas(modifier = modifier.fillMaxWidth().height(100.dp)) {
         val w = size.width
         val h = size.height
         val lightPath = Path().apply {
@@ -3274,9 +3277,11 @@ private fun ExtendedSectionView(
     onClearNotice: () -> Unit,
     proxyCheckResult: String?
 ) {
-    // v2.8.39: solid background so no earlier content shows through.
+    // No solid background here: the MainScreen Box already paints
+    // GoContentBg, and a background on this Column would cover the
+    // bottom wave band. Leaving it transparent lets the wave show
+    // above the page background, with the Save button on top of it.
     Column(
-        modifier = Modifier.background(GoContentBg),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -3748,10 +3753,14 @@ private fun HardwareSection(draft: Profile, onDraft: (Profile) -> Unit) {
             title = "WebGL metadata",
             subtitle = "Vendor and renderer reported to websites."
         ) {
+            // WebGL strings can be long (ANGLE renderer names run past one
+            // line); wrap them so the full value stays readable instead of
+            // being clipped at the field edge. Newlines are stripped so the
+            // stored value stays a single logical string.
             OutlinedTextField(
-                value = draft.webglVendor, onValueChange = { onDraft(draft.copy(webglVendor = it)) },
+                value = draft.webglVendor, onValueChange = { onDraft(draft.copy(webglVendor = it.replace("\n", ""))) },
                 label = { Text("WebGL vendor") },
-                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                modifier = Modifier.fillMaxWidth(), singleLine = false, maxLines = 2,
                 colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = Color.White,
                     unfocusedContainerColor = Color.White,
@@ -3760,9 +3769,9 @@ private fun HardwareSection(draft: Profile, onDraft: (Profile) -> Unit) {
                 )
             )
             OutlinedTextField(
-                value = draft.webglRenderer, onValueChange = { onDraft(draft.copy(webglRenderer = it)) },
+                value = draft.webglRenderer, onValueChange = { onDraft(draft.copy(webglRenderer = it.replace("\n", ""))) },
                 label = { Text("WebGL renderer") },
-                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                modifier = Modifier.fillMaxWidth(), singleLine = false, maxLines = 4,
                 colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = Color.White,
                     unfocusedContainerColor = Color.White,
