@@ -2746,20 +2746,17 @@ private fun AddProxyBody(
                                 }
                             }
                         },
-                        enabled = !adding && newIp.trim().isNotEmpty() &&
-                            (newPort.isBlank() || newPort.toIntOrNull() in 1..65535),
-                        colors = ButtonDefaults.buttonColors(containerColor = GoGreen),
-                        shape = RoundedCornerShape(28.dp),
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
-                    ) { Row(verticalAlignment = Alignment.CenterVertically) {
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
-                                    .size(28.dp)
+                                    .size(26.dp)
                                     .clip(CircleShape)
                                     .background(Color.White),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Filled.Add, null, tint = GoGreen, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Filled.Add, null, tint = GoGreenDark, modifier = Modifier.size(16.dp))
                             }
                             Spacer(Modifier.width(12.dp))
                             Text("|", color = Color.White, fontSize = 16.sp)
@@ -2767,7 +2764,7 @@ private fun AddProxyBody(
                             Text(
                                 if (adding) "Testing…" else "Add Proxy",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
+                                fontSize = 17.sp,
                                 color = Color.White
                             )
                         } }
@@ -3540,10 +3537,11 @@ private fun ExtendedSectionView(
         }
         Button(
             onClick = onBack,
-                        colors = ButtonDefaults.buttonColors(containerColor = GoGreen),
-                        modifier = Modifier.fillMaxWidth()
-        ) { Text("Save") }
-        Spacer(Modifier.height(24.dp))
+            colors = ButtonDefaults.buttonColors(containerColor = GoGreen),
+            shape = RoundedCornerShape(25.dp),
+            modifier = Modifier.fillMaxWidth().height(50.dp)
+        ) { Text("Save", fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+        Spacer(Modifier.height(12.dp))
     }
 }
 
