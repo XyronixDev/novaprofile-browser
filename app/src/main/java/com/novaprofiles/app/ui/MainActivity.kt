@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -66,6 +67,8 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Image
@@ -153,7 +156,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
@@ -890,7 +896,8 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
                         proxyCheckResult = proxyCheck,
                         onClearNotice = { vm.clearNotices() },
                         proxyStore = proxyStore,
-                        onCheckFingerprint = { labProfile = it }
+                        onCheckFingerprint = { labProfile = it },
+                        onDelete = { pendingDelete = d }
                     )
                 }
             }
@@ -911,6 +918,7 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
                 TextButton(onClick = {
                     vm.deleteForever(p)
                     pendingDelete = null
+                    if (route == HomeRoute.FORM) cancelForm()
                 }) { Text("Delete") }
             },
             dismissButton = {
@@ -1108,27 +1116,38 @@ internal fun WaveHeader(content: @Composable () -> Unit) {
  */
 @Composable
 internal fun BottomWave(modifier: Modifier = Modifier) {
-    // Taller than the bottom buttons/nav (~56dp) so the wave crest rises
-    // above them and stays visible as a design band behind the content;
-    // at 56dp the buttons covered it almost entirely.
+    // One soft layered wave for every screen, matching the reference
+    // screenshots: a pale mint crest over a mid green layer over the
+    // dark base. Taller than the bottom buttons/nav so the crest
+    // stays visible behind them; scroll viewports end above this
+    // band so cards never slide into it.
     Canvas(modifier = modifier.fillMaxWidth().height(100.dp)) {
         val w = size.width
         val h = size.height
-        val lightPath = Path().apply {
+        val palePath = Path().apply {
             moveTo(0f, h)
             lineTo(w, h)
-            lineTo(w, h * 0.45f)
-            cubicTo(w * 0.7f, h * 0.1f, w * 0.4f, h * 0.9f, w * 0.15f, h * 0.4f)
-            cubicTo(w * 0.06f, h * 0.2f, w * 0.02f, h * 0.5f, 0f, h * 0.35f)
+            lineTo(w, h * 0.30f)
+            cubicTo(w * 0.78f, h * 0.05f, w * 0.55f, h * 0.55f, w * 0.32f, h * 0.28f)
+            cubicTo(w * 0.18f, h * 0.12f, w * 0.08f, h * 0.30f, 0f, h * 0.18f)
             close()
         }
-        drawPath(lightPath, Color(0xFF4ADE9E))
+        drawPath(palePath, Color(0xFF9BE7C7))
+        val midPath = Path().apply {
+            moveTo(0f, h)
+            lineTo(w, h)
+            lineTo(w, h * 0.52f)
+            cubicTo(w * 0.80f, h * 0.28f, w * 0.52f, h * 0.78f, w * 0.30f, h * 0.50f)
+            cubicTo(w * 0.16f, h * 0.34f, w * 0.07f, h * 0.52f, 0f, h * 0.42f)
+            close()
+        }
+        drawPath(midPath, Color(0xFF4ADE9E))
         val darkPath = Path().apply {
             moveTo(0f, h)
             lineTo(w, h)
-            lineTo(w, h * 0.7f)
-            cubicTo(w * 0.75f, h * 0.3f, w * 0.45f, h * 1.0f, w * 0.2f, h * 0.65f)
-            cubicTo(w * 0.08f, h * 0.45f, w * 0.03f, h * 0.7f, 0f, h * 0.6f)
+            lineTo(w, h * 0.74f)
+            cubicTo(w * 0.82f, h * 0.52f, w * 0.50f, h * 0.96f, w * 0.28f, h * 0.70f)
+            cubicTo(w * 0.14f, h * 0.56f, w * 0.06f, h * 0.72f, 0f, h * 0.64f)
             close()
         }
         drawPath(darkPath, GoHeaderDark)
@@ -1184,12 +1203,31 @@ private fun PremiumPill() {
 /** Premium header row. The logo is the white N in a green circle on every screen, and the Premium badge is always shown. */
 @Composable
 internal fun PremiumHeader(
-    logoInCircle: Boolean = false
+    logoInCircle: Boolean = false,
+    onBack: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (onBack != null) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF14532D))
+                    .clickable { onBack() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+        }
         if (logoInCircle) {
             Box(
                 modifier = Modifier
@@ -1233,8 +1271,8 @@ internal fun PremiumBottomNav(
         Row(
             modifier = Modifier
                 .weight(1f)
-                .height(64.dp)
-                .clip(RoundedCornerShape(32.dp))
+                .height(72.dp)
+                .clip(RoundedCornerShape(36.dp))
                 .background(Color.White),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
@@ -1255,16 +1293,15 @@ internal fun PremiumBottomNav(
         Spacer(Modifier.width(12.dp))
         Box(
             modifier = Modifier
-                .width(104.dp)
-                .height(64.dp)
-                .clip(RoundedCornerShape(32.dp))
+                .size(72.dp)
+                .clip(CircleShape)
                 .background(if (addEnabled) GoGreen else GoGreyText)
                 .clickable(onClick = onAddProfile),
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                Text("Add Profile", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                Text("Add Profile", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -1316,7 +1353,8 @@ private fun BottomNavItem(
 private fun PillTabs(
     profileCount: Int,
     selectedPage: Int,
-    onSelectPage: (Int) -> Unit
+    onSelectPage: (Int) -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -1324,43 +1362,65 @@ private fun PillTabs(
             .clip(RoundedCornerShape(28.dp))
             .background(GoHeaderDark)
             .padding(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceEvenly
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
             modifier = Modifier
+                .weight(1f)
                 .clip(RoundedCornerShape(24.dp))
                 .background(if (selectedPage == 0) GoGreen else Color.Transparent)
                 .clickable { onSelectPage(0) }
-                .padding(horizontal = 10.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 6.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
-            Icon(Icons.Filled.Layers, null, tint = Color.White, modifier = Modifier.size(12.dp))
+            Icon(Icons.Filled.Layers, null, tint = Color.White, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(4.dp))
             Text(
                 "Profiles ($profileCount)",
                 color = Color.White,
                 fontWeight = if (selectedPage == 0) FontWeight.Bold else FontWeight.Normal,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 maxLines = 1,
                 softWrap = false
             )
         }
         Row(
             modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(24.dp))
+                .clickable { onOpenSettings() }
+                .padding(horizontal = 6.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(Icons.Filled.Settings, null, tint = Color.White, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(
+                "Settings",
+                color = Color.White,
+                fontSize = 13.sp,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+        Row(
+            modifier = Modifier
+                .weight(1f)
                 .clip(RoundedCornerShape(24.dp))
                 .background(if (selectedPage == 1) GoGreen else Color.Transparent)
                 .clickable { onSelectPage(1) }
-                .padding(horizontal = 10.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 6.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
-            Icon(Icons.Filled.Shield, null, tint = Color.White, modifier = Modifier.size(12.dp))
+            Icon(Icons.Filled.Shield, null, tint = Color.White, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(4.dp))
             Text(
                 "Proxy",
                 color = Color.White,
                 fontWeight = if (selectedPage == 1) FontWeight.Bold else FontWeight.Normal,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 maxLines = 1,
                 softWrap = false
             )
@@ -1374,7 +1434,7 @@ private fun SectionHeader(icon: @Composable () -> Unit, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         icon()
         Spacer(Modifier.width(8.dp))
-        Text(label, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = GoTitle)
+        Text(label, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = GoTitle)
     }
 }
 
@@ -1398,8 +1458,8 @@ private fun MenuRow(
         icon()
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = GoTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, color = GoGreyText, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = GoTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = GoGreyText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = GoGreyText)
     }
@@ -1462,7 +1522,8 @@ private fun ProfilesScreen(
             PillTabs(
                 profileCount = profiles.size,
                 selectedPage = pagerState.currentPage,
-                onSelectPage = { page -> scope.launch { pagerState.animateScrollToPage(page) } }
+                onSelectPage = { page -> scope.launch { pagerState.animateScrollToPage(page) } },
+                onOpenSettings = onOpenSettings
             )
             HorizontalPager(
                 state = pagerState,
@@ -1571,6 +1632,47 @@ private fun ProfilesScreen(
                                         onRetryDirect = onRetryDirect
                                     )
                                 }
+                                item {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(Color(0xFFDFF3EC))
+                                            .clickable { onOpenSettings() }
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(44.dp)
+                                                .clip(CircleShape)
+                                                .background(GoMintBg),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Filled.Shield, null, tint = GoGreen, modifier = Modifier.size(26.dp))
+                                            Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                                        }
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                "Your Profiles are Secure",
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 15.sp,
+                                                color = GoTitle,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                "Anti-detect protection is active",
+                                                color = GoGreyText,
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = GoGreyText)
+                                    }
+                                }
                                 item { Spacer(Modifier.height(8.dp)) }
                             }
                         }
@@ -1647,14 +1749,14 @@ private fun ProfileCard(
                 .padding(start = 12.dp, top = 14.dp, bottom = 4.dp, end = 14.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(flag, fontSize = 40.sp)
+                Text(flag, fontSize = 44.sp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             profile.name,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
+                            fontSize = 17.sp,
                             color = GoTitle,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1687,11 +1789,11 @@ private fun ProfileCard(
                     }
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Storage, null, tint = GoGreyText, modifier = Modifier.size(10.dp))
+                        Icon(Icons.Filled.Storage, null, tint = GoGreyText, modifier = Modifier.size(13.dp))
                         Spacer(Modifier.width(5.dp))
                         Text(
                             if (profile.proxyMode == "NONE") "Direct connection" else "Proxy • ${profile.proxyMode}",
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = GoGreyText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1699,15 +1801,15 @@ private fun ProfileCard(
                     }
                     Spacer(Modifier.height(3.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.LocationOn, null, tint = GoGreyText, modifier = Modifier.size(10.dp))
+                        Icon(Icons.Filled.LocationOn, null, tint = GoGreyText, modifier = Modifier.size(13.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text(location, fontSize = 11.sp, color = GoGreyText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(location, fontSize = 12.sp, color = GoGreyText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.height(3.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Language, null, tint = GoGreyText, modifier = Modifier.size(10.dp))
+                        Icon(Icons.Filled.Language, null, tint = GoGreyText, modifier = Modifier.size(13.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text(ipLine, fontSize = 11.sp, color = GoGreyText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(ipLine, fontSize = 12.sp, color = GoGreyText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (profile.proxyMode == "NONE" && direct == null) {
                             Spacer(Modifier.width(8.dp))
                             TextButton(
@@ -1727,9 +1829,17 @@ private fun ProfileCard(
                     }
                 }
                 Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = "Profile options",
+                            tint = GoTitle,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("Check fingerprint") },
+                            text = { Text("Check Fingerprint") },
                             onClick = { menuOpen = false; onCheckFingerprint() }
                         )
                         DropdownMenuItem(
@@ -1862,7 +1972,8 @@ private fun AddEditFormScreen(
     proxyCheckResult: String?,
     onClearNotice: () -> Unit,
     proxyStore: ProxyStore,
-    onCheckFingerprint: (Profile) -> Unit
+    onCheckFingerprint: (Profile) -> Unit,
+    onDelete: () -> Unit = {}
 ) {
     var error by remember { mutableStateOf<String?>(null) }
     var nameError by remember { mutableStateOf(false) }
@@ -1887,11 +1998,25 @@ private fun AddEditFormScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         WaveHeader {
-            PremiumHeader(logoInCircle = true)
+            PremiumHeader(
+                logoInCircle = true,
+                onBack = {
+                    when {
+                        extSection != null -> extSection = null
+                        proxyPickerOpen -> proxyPickerOpen = false
+                        else -> onCancel()
+                    }
+                }
+            )
         }
         Column(
             modifier = Modifier
                 .weight(1f)
+                // Sub-screens have no fixed bottom buttons, so their
+                // scroll viewport ends above the 100dp wave band:
+                // cards clip at the wave's top edge instead of
+                // sliding over it while scrolling.
+                .padding(bottom = if (extSection != null || proxyPickerOpen) 100.dp else 0.dp)
                 .verticalScroll(scroll)
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1943,24 +2068,25 @@ private fun AddEditFormScreen(
                 else -> {
                     // Avatar + title.
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(modifier = Modifier.size(80.dp)) {
+                        Box(modifier = Modifier.size(104.dp)) {
                             Box(
                                 modifier = Modifier
-                                    .size(80.dp)
+                                    .size(104.dp)
                                     .clip(CircleShape)
-                                    .background(GoMintBg),
+                                    .background(GoMintBg)
+                                    .border(3.dp, Color.White, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    Icons.Outlined.Person,
+                                    Icons.Filled.Person,
                                     null,
-                                    tint = GoGreenDark,
-                                    modifier = Modifier.size(44.dp)
+                                    tint = GoHeaderDark,
+                                    modifier = Modifier.size(60.dp)
                                 )
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(20.dp)
+                                    .size(28.dp)
                                     .clip(CircleShape)
                                     .background(GoGreen)
                                     .border(3.dp, Color.White, CircleShape)
