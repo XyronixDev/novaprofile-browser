@@ -2579,10 +2579,10 @@ private fun AddProxyBody(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .border(1.dp, GoDivider, RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(18.dp))
+                        .border(1.dp, GoDivider, RoundedCornerShape(18.dp))
                             .background(Color.White)
-                            .padding(14.dp),
+                            .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
