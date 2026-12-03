@@ -2414,33 +2414,34 @@ private fun AddProxyBody(
                         .clip(RoundedCornerShape(16.dp))
                         .border(1.dp, GoDivider, RoundedCornerShape(16.dp))
                             .background(Color.White)
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(42.dp)
                                 .clip(CircleShape)
                                 .background(GoMintBg),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Filled.Shield, null, tint = GoGreenDark, modifier = Modifier.size(26.dp))
+                            Icon(Icons.Filled.Shield, null, tint = GoGreenDark, modifier = Modifier.size(25.dp))
+                            Icon(Icons.Filled.Lock, null, tint = Color.White, modifier = Modifier.size(12.dp))
                         }
                         Spacer(Modifier.width(12.dp))
                         Box(
                             modifier = Modifier
                                 .width(2.dp)
-                                .height(28.dp)
+                                .height(36.dp)
                                 .background(GoGreen)
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Add Proxy", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = GoTitle)
+                            Text("Add Proxy", fontWeight = FontWeight.Bold, fontSize = 23.sp, color = GoTitle)
                             Text(
                                 "Enter your proxy details to connect securely.",
                                 color = GoGreyText,
-                                fontSize = 13.sp
+                                fontSize = 12.sp
                             )
                         }
                     }
@@ -2457,7 +2458,7 @@ private fun AddProxyBody(
                                     formError = null
                                 }
                             }) {
-                                Icon(Icons.Filled.ContentCopy, null, tint = GoGreenDark)
+                                Icon(Icons.Filled.ContentCopy, null, tint = GoGreenDark, modifier = Modifier.size(18.dp))
                             }
                         }
                     )
@@ -2475,7 +2476,7 @@ private fun AddProxyBody(
                                     formError = null
                                 }
                             }) {
-                                Icon(Icons.Filled.ContentCopy, null, tint = GoGreenDark)
+                                Icon(Icons.Filled.ContentCopy, null, tint = GoGreenDark, modifier = Modifier.size(18.dp))
                             }
                         }
                     )
@@ -2491,7 +2492,7 @@ private fun AddProxyBody(
                                     newUser = pasted
                                 }
                             }) {
-                                Icon(Icons.Filled.ContentCopy, null, tint = GoGreenDark)
+                                Icon(Icons.Filled.ContentCopy, null, tint = GoGreenDark, modifier = Modifier.size(18.dp))
                             }
                         }
                     )
@@ -2505,9 +2506,10 @@ private fun AddProxyBody(
                         trailingIcon = {
                             IconButton(onClick = { showPass = !showPass }) {
                                 Icon(
-                                    if (showPass) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                    if (showPass) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
                                     contentDescription = if (showPass) "Hide password" else "Show password",
-                                    tint = GoGreenDark
+                                    tint = GoGreenDark,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -2547,7 +2549,7 @@ private fun AddProxyBody(
                             (newPort.isBlank() || newPort.toIntOrNull() in 1..65535),
                         colors = ButtonDefaults.buttonColors(containerColor = GoGreen),
                         shape = RoundedCornerShape(28.dp),
-                        modifier = Modifier.fillMaxWidth().height(56.dp)
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
                     ) { Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
@@ -2719,29 +2721,30 @@ private fun ManualProxyField(
             .clip(RoundedCornerShape(16.dp))
             .border(1.dp, GoDivider, RoundedCornerShape(16.dp))
             .background(Color.White)
-            .padding(16.dp),
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(38.dp)
                 .clip(CircleShape)
                 .background(GoMintBg),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, null, tint = GoGreenDark, modifier = Modifier.size(26.dp))
+            Icon(icon, null, tint = GoGreenDark, modifier = Modifier.size(21.dp))
         }
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = GoGreenDark)
-            Spacer(Modifier.height(6.dp))
+            Text(label, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = GoGreenDark)
+            Spacer(Modifier.height(4.dp))
             OutlinedTextField(
                 value = value,
                 onValueChange = onValueChange,
                 placeholder = { Text(placeholder, color = GoGreyText, fontSize = 13.sp) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(44.dp),
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(8.dp),
+                textStyle = TextStyle(fontSize = 13.sp, lineHeight = 16.sp),
                 keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
                 visualTransformation = visualTransformation,
                 trailingIcon = trailingIcon
