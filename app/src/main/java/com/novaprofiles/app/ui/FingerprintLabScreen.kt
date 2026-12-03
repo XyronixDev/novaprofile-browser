@@ -390,6 +390,20 @@ fun FingerprintLabScreen(
                 Text("Check on whoer.net")
             }
             Spacer(Modifier.height(12.dp))
+            if (rows.isEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    CircularProgressIndicator(
+                        color = GoGreen,
+                        modifier = Modifier.size(36.dp),
+                        strokeWidth = 3.dp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text("Checking fingerprint…", color = GoGreyText, fontSize = 13.sp)
+                }
+            }
             score?.let {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
