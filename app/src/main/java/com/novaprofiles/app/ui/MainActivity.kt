@@ -2097,7 +2097,7 @@ private fun AddEditFormScreen(
                                     if (editing) Icons.Filled.Edit else Icons.Filled.Add,
                                     null,
                                     tint = Color.White,
-                                    modifier = Modifier.size(11.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
@@ -2106,7 +2106,7 @@ private fun AddEditFormScreen(
                             Text(
                                 if (editing) "Edit Profile" else "Add Profile",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 20.sp,
+                                fontSize = 24.sp,
                                 color = GoTitle
                             )
                             Spacer(Modifier.height(4.dp))
@@ -2114,7 +2114,7 @@ private fun AddEditFormScreen(
                                 if (editing) "Update your profile settings and customize your browser environment."
                                 else "Create a new profile with unique fingerprint and proxy settings.",
                                 color = GoGreyText,
-                                fontSize = 12.sp
+                                fontSize = 13.sp
                             )
                         }
                     }
@@ -2128,34 +2128,57 @@ private fun AddEditFormScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Person, null, tint = GoGreen, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.Person, null, tint = GoHeaderDark, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Profile Name", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = GoTitle)
+                            Text("Profile Name", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = GoTitle)
                         }
-                        OutlinedTextField(
+                        // Slim field like the reference: a BasicTextField
+                        // box centers the text, so the glyphs stay fully
+                        // visible at this height.
+                        var nameFocused by remember { mutableStateOf(false) }
+                        BasicTextField(
                             value = draft.name,
                             onValueChange = { nameError = false; onDraft(draft.copy(name = it.take(50))) },
-                            placeholder = { Text("Enter profile name...", color = GoGreyText, fontSize = 12.sp) },
-                            trailingIcon = {
-                                Text("${draft.name.length}/50", color = GoGreyText, fontSize = 10.sp)
-                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                                .focusRequester(nameFocus)
+                                .onFocusChanged { nameFocused = it.isFocused }
+                                .border(
+                                    1.dp,
+                                    when {
+                                        nameError -> Color(0xFFD93025)
+                                        nameFocused -> GoGreen
+                                        else -> GoDivider
+                                    },
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .background(Color.White, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 14.dp),
                             singleLine = true,
-                            isError = nameError,
-                            modifier = Modifier.fillMaxWidth().focusRequester(nameFocus),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color.White,
-                                unfocusedContainerColor = Color.White,
-                                focusedBorderColor = GoGreen,
-                                unfocusedBorderColor = GoDivider,
-                                errorBorderColor = Color(0xFFD93025),
-                                errorContainerColor = Color.White
-                            )
+                            textStyle = TextStyle(fontSize = 16.sp, lineHeight = 20.sp, color = GoTitle),
+                            cursorBrush = SolidColor(GoGreen),
+                            decorationBox = { innerTextField ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.weight(1f)) {
+                                        if (draft.name.isEmpty()) {
+                                            Text(
+                                                "Enter profile name...",
+                                                color = GoGreyText,
+                                                fontSize = 14.sp,
+                                                lineHeight = 18.sp
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                    Text("${draft.name.length}/50", color = GoGreyText, fontSize = 11.sp)
+                                }
+                            }
                         )
                     }
                     // Proxy.
                     SectionHeader(
-                        icon = { Icon(Icons.Filled.Layers, null, tint = GoGreen, modifier = Modifier.size(18.dp)) },
+                        icon = { Icon(Icons.Filled.Layers, null, tint = GoGreen, modifier = Modifier.size(20.dp)) },
                         label = "Proxy"
                     )
                     MenuRow(
@@ -2164,7 +2187,7 @@ private fun AddEditFormScreen(
                                 if (draft.proxyMode == "NONE") Icons.Filled.Link else Icons.Filled.Storage,
                                 null,
                                 tint = GoGreen,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(30.dp)
                             )
                         },
                         title = if (draft.proxyMode == "NONE") "Connect Proxy"
@@ -2176,11 +2199,11 @@ private fun AddEditFormScreen(
                     countryStatus?.let { Text(it, color = GoGreyText, fontSize = 13.sp) }
                     // Extended settings.
                     SectionHeader(
-                        icon = { Icon(Icons.Filled.Settings, null, tint = GoGreen, modifier = Modifier.size(18.dp)) },
+                        icon = { Icon(Icons.Filled.Settings, null, tint = GoGreen, modifier = Modifier.size(20.dp)) },
                         label = "Extended Settings"
                     )
                     MenuRow(
-                        icon = { Icon(Icons.Filled.DesktopWindows, null, tint = GoGreen, modifier = Modifier.size(24.dp)) },
+                        icon = { Icon(Icons.Filled.Description, null, tint = GoGreen, modifier = Modifier.size(30.dp)) },
                         title = "Profile Overview",
                         // v2.8.25: the reference text differs per screen —
                         // Add says "Set profile details…", Edit says
@@ -2190,26 +2213,26 @@ private fun AddEditFormScreen(
                         onClick = { extSection = "overview" }
                     )
                     MenuRow(
-                        icon = { Icon(Icons.Filled.Language, null, tint = GoGreen, modifier = Modifier.size(24.dp)) },
+                        icon = { Icon(Icons.Filled.Language, null, tint = GoGreen, modifier = Modifier.size(30.dp)) },
                         title = "Browser",
                         subtitle = "Configure browser settings",
                         onClick = { extSection = "browser" }
                     )
                     MenuRow(
-                        icon = { Icon(Icons.Filled.Storage, null, tint = GoGreen, modifier = Modifier.size(24.dp)) },
+                        icon = { Icon(Icons.Filled.Storage, null, tint = GoGreen, modifier = Modifier.size(30.dp)) },
                         title = "Storage",
                         subtitle = "Manage profile storage",
                         onClick = { extSection = "storage" }
                     )
                     MenuRow(
-                        icon = { Icon(Icons.Filled.Memory, null, tint = GoGreen, modifier = Modifier.size(24.dp)) },
+                        icon = { Icon(Icons.Filled.Memory, null, tint = GoGreen, modifier = Modifier.size(30.dp)) },
                         title = "Hardware",
                         subtitle = "Customize hardware fingerprint",
                         onClick = { extSection = "hardware" }
                     )
                     MenuRow(
-                        icon = { Icon(Icons.Filled.Fingerprint, null, tint = GoGreen, modifier = Modifier.size(24.dp)) },
-                        title = "Check fingerprint",
+                        icon = { Icon(Icons.Filled.Fingerprint, null, tint = GoGreen, modifier = Modifier.size(30.dp)) },
+                        title = "Check Fingerprint",
                         subtitle = "Verify your profile fingerprint",
                         onClick = { onCheckFingerprint(draft) }
                     )
@@ -2245,7 +2268,7 @@ private fun AddEditFormScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (editing) {
@@ -2260,7 +2283,7 @@ private fun AddEditFormScreen(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .height(56.dp)
                     ) {
                         Icon(Icons.Filled.Save, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -2283,9 +2306,9 @@ private fun AddEditFormScreen(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .height(56.dp)
                     ) {
-                        Text("Cancel", fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, softWrap = false)
+                        Text("Cancel", fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, softWrap = false)
                     }
                 } else {
                     Button(
@@ -2298,7 +2321,7 @@ private fun AddEditFormScreen(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier
                             .weight(2f)
-                            .height(48.dp)
+                            .height(56.dp)
                     ) {
                         Icon(Icons.Filled.Close, null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp))
@@ -2312,7 +2335,7 @@ private fun AddEditFormScreen(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier
                             .weight(3f)
-                            .height(48.dp)
+                            .height(56.dp)
                     ) {
                         Icon(Icons.Filled.Check, null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp))
@@ -2320,11 +2343,30 @@ private fun AddEditFormScreen(
                             if (connectingCountry != null) "Connecting ${connectingCountry}…"
                             else "Add Profile",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
+                            fontSize = 15.sp,
                             maxLines = 1,
                             softWrap = false
                         )
                     }
+                }
+            }
+            if (editing) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onDelete() }
+                        .padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Delete, null, tint = Color(0xFFD93025), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Delete Profile",
+                        color = Color(0xFFD93025),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
                 }
             }
         }
@@ -2551,23 +2593,24 @@ private fun AddProxyBody(
                                 .background(GoMintBg),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Filled.Shield, null, tint = GoGreenDark, modifier = Modifier.size(25.dp))
+                            Icon(Icons.Filled.Shield, null, tint = GoHeaderDark, modifier = Modifier.size(25.dp))
                             Icon(Icons.Filled.Lock, null, tint = Color.White, modifier = Modifier.size(12.dp))
                         }
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(10.dp))
                         Box(
                             modifier = Modifier
                                 .width(2.dp)
-                                .height(36.dp)
+                                .height(40.dp)
                                 .background(GoGreen)
                         )
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Add Proxy", fontWeight = FontWeight.Bold, fontSize = 23.sp, color = GoTitle)
+                            Text("Add Proxy", fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, color = GoTitle)
                             Text(
                                 "Enter your proxy details to connect securely.",
                                 color = GoGreyText,
-                                fontSize = 12.sp
+                                fontSize = 11.sp,
+                                maxLines = 1
                             )
                         }
                     }
@@ -2578,13 +2621,18 @@ private fun AddProxyBody(
                         onValueChange = { newIp = it; formError = null },
                         placeholder = "Enter IP address...",
                         trailingIcon = {
-                            IconButton(onClick = {
-                                clipboard.getText()?.text?.let { pasted ->
-                                    newIp = pasted.trim()
-                                    formError = null
-                                }
-                            }) {
-                                Icon(Icons.Filled.ContentCopy, null, tint = GoGreenDark, modifier = Modifier.size(18.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clickable {
+                                        clipboard.getText()?.text?.let { pasted ->
+                                            newIp = pasted.trim()
+                                            formError = null
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Filled.ContentCopy, null, tint = GoGreenDark, modifier = Modifier.size(16.dp))
                             }
                         }
                     )
@@ -2596,13 +2644,18 @@ private fun AddProxyBody(
                         placeholder = "Enter port number...",
                         keyboardType = KeyboardType.Number,
                         trailingIcon = {
-                            IconButton(onClick = {
-                                clipboard.getText()?.text?.let { pasted ->
-                                    newPort = pasted.filter { c -> c.isDigit() }
-                                    formError = null
-                                }
-                            }) {
-                                Icon(Icons.Filled.ContentCopy, null, tint = GoGreenDark, modifier = Modifier.size(18.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clickable {
+                                        clipboard.getText()?.text?.let { pasted ->
+                                            newPort = pasted.filter { c -> c.isDigit() }
+                                            formError = null
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Filled.ContentCopy, null, tint = GoGreenDark, modifier = Modifier.size(16.dp))
                             }
                         }
                     )
@@ -2613,12 +2666,17 @@ private fun AddProxyBody(
                         onValueChange = { newUser = it },
                         placeholder = "Enter username...",
                         trailingIcon = {
-                            IconButton(onClick = {
-                                clipboard.getText()?.text?.let { pasted ->
-                                    newUser = pasted
-                                }
-                            }) {
-                                Icon(Icons.Filled.ContentCopy, null, tint = GoGreenDark, modifier = Modifier.size(18.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clickable {
+                                        clipboard.getText()?.text?.let { pasted ->
+                                            newUser = pasted
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Filled.ContentCopy, null, tint = GoGreenDark, modifier = Modifier.size(16.dp))
                             }
                         }
                     )
@@ -2630,21 +2688,38 @@ private fun AddProxyBody(
                         placeholder = "Enter password...",
                         visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
-                            IconButton(onClick = { showPass = !showPass }) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clickable { showPass = !showPass },
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Icon(
                                     if (showPass) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
                                     contentDescription = if (showPass) "Hide password" else "Show password",
-                                    tint = GoGreenDark,
+                                    tint = GoGreyText,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                     )
                     formError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    Button(
-                        onClick = {
+                    val addProxyEnabled = !adding && newIp.trim().isNotEmpty() &&
+                        (newPort.isBlank() || newPort.toIntOrNull() in 1..65535)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .clip(RoundedCornerShape(26.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    if (addProxyEnabled) listOf(Color(0xFF00C853), Color(0xFF00A67E))
+                                    else listOf(Color(0xFFB9C4CE), Color(0xFF9AA7B4))
+                                )
+                            )
+                            .clickable(enabled = addProxyEnabled) {
                             val host = newIp.trim()
-                            if (host.isEmpty()) return@Button
+                            if (host.isEmpty()) return@clickable
                             val port = newPort.trim().toIntOrNull() ?: 8080
                             val name = suggestedName
                             adding = true
@@ -2827,8 +2902,12 @@ private fun AddProxyBody(
 }
 
 /**
- * v2.8.57: one manual-proxy field row (reference IMG_20261124_205817) —
- * mint icon circle + bold label above a rounded field with a trailing icon.
+ * One manual-proxy field row (reference IMG_20261124_205817) — mint icon
+ * circle + bold label above a slim rounded field with a trailing icon.
+ * The field is a BasicTextField with a custom decoration box: forcing an
+ * M3 OutlinedTextField below its intrinsic height crops the glyphs
+ * vertically, while this box keeps the slim 34dp look with the text
+ * fully visible.
  */
 @Composable
 private fun ManualProxyField(
@@ -2844,36 +2923,61 @@ private fun ManualProxyField(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, GoDivider, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .border(1.dp, GoDivider, RoundedCornerShape(14.dp))
             .background(Color.White)
-            .padding(12.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .background(GoMintBg),
+                .background(Color(0xFFCFF7E3)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, null, tint = GoGreenDark, modifier = Modifier.size(21.dp))
+            Icon(icon, null, tint = GoHeaderDark, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = GoGreenDark)
-            Spacer(Modifier.height(4.dp))
-            OutlinedTextField(
+            Text(label, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 14.sp, color = GoGreenDark)
+            Spacer(Modifier.height(3.dp))
+            var focused by remember { mutableStateOf(false) }
+            BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
-                placeholder = { Text(placeholder, color = GoGreyText, fontSize = 13.sp) },
-                modifier = Modifier.fillMaxWidth().height(44.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(34.dp)
+                    .onFocusChanged { focused = it.isFocused }
+                    .border(
+                        1.dp,
+                        if (focused) GoGreen else GoDivider,
+                        RoundedCornerShape(8.dp)
+                    )
+                    .background(Color.White, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 12.dp),
                 singleLine = true,
-                shape = RoundedCornerShape(8.dp),
-                textStyle = TextStyle(fontSize = 13.sp, lineHeight = 16.sp),
+                textStyle = TextStyle(fontSize = 13.sp, lineHeight = 16.sp, color = GoTitle),
                 keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
                 visualTransformation = visualTransformation,
-                trailingIcon = trailingIcon
+                cursorBrush = SolidColor(GoGreen),
+                decorationBox = { innerTextField ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            if (value.isEmpty()) {
+                                Text(
+                                    placeholder,
+                                    color = GoGreyText,
+                                    fontSize = 13.sp,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                            innerTextField()
+                        }
+                        trailingIcon?.invoke()
+                    }
+                }
             )
         }
     }
