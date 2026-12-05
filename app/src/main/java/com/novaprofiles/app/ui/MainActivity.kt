@@ -1046,16 +1046,26 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(GoMintBg)
-                        .padding(16.dp),
+                        .padding(if (compact) 10.dp else 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Shield, null, tint = GoGreenDark, modifier = Modifier.size(28.dp))
-                    Spacer(Modifier.width(12.dp))
+                    Icon(Icons.Filled.Shield, null, tint = GoGreenDark, modifier = Modifier.size(if (compact) 22.dp else 24.dp))
+                    Spacer(Modifier.width(10.dp))
                     Column {
-                    Text("Your Privacy. Our Priority.", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = GoGreenDark)
-                    Text("Browse securely and anonymously with NovaProfile.", color = GoGreyText, fontSize = 11.sp)
+                    Text(
+                        "Your Privacy. Our Priority.",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (compact) 11.5.sp else 12.sp,
+                        color = GoGreenDark
+                    )
+                    Text(
+                        "Browse securely and anonymously with NovaProfile.",
+                        color = GoGreyText,
+                        fontSize = if (compact) 10.sp else 10.5.sp,
+                        lineHeight = if (compact) 13.sp else 14.sp
+                    )
                 }
                 }
                 Button(
