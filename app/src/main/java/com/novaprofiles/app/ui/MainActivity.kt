@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -46,12 +47,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -168,6 +171,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -930,31 +934,49 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
 /** Rich About card — header, app row, 5 feature rows, mint banner, OK. */
 @Composable
 private fun AboutDialog(onDismiss: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            modifier = Modifier.fillMaxWidth()
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        // Centered popup card: at most 400dp wide and 75% of the
+        // screen tall on every device. Short screens switch to
+        // compact sizes so all content fits without scrolling;
+        // the scroll state stays only as a safety net for extreme
+        // heights (landscape) where a physical fit is impossible.
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 24.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Column(
+            val compact = maxHeight < 700.dp
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .widthIn(max = 400.dp)
+                    .fillMaxWidth(0.94f)
+                    .heightIn(max = (maxHeight.value * 0.75f).dp)
             ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(if (compact) 14.dp else 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
+                ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(if (compact) 30.dp else 34.dp)
                             .clip(CircleShape)
                             .background(GoGreen),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("i", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text("i", color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (compact) 14.sp else 15.sp)
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Text("About NovaProfile", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = GoTitle)
+                    Spacer(Modifier.width(10.dp))
+                    Text("About NovaProfile", fontWeight = FontWeight.Bold, fontSize = if (compact) 15.sp else 16.sp, color = GoTitle)
                 }
                 Box(
                     modifier = Modifier
@@ -970,42 +992,54 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                         painter = painterResource(R.drawable.ic_launcher_foreground_novaprofile),
                         contentDescription = null,
                         modifier = Modifier
-                            .size(60.dp)
-                            .background(GoGreen, RoundedCornerShape(14.dp))
-                            .clip(RoundedCornerShape(14.dp))
+                            .size(if (compact) 42.dp else 46.dp)
+                            .background(GoGreen, RoundedCornerShape(11.dp))
+                            .clip(RoundedCornerShape(11.dp))
                     )
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(10.dp))
                     Column {
                         Text(
                             "NovaProfile ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
-                            fontWeight = FontWeight.Bold, fontSize = 13.sp, color = GoTitle
+                            fontWeight = FontWeight.Bold,
+                            fontSize = if (compact) 12.5.sp else 13.sp,
+                            lineHeight = if (compact) 15.sp else 16.sp,
+                            color = GoTitle
                         )
-                        Text("Multi-profile anti-detect browser.", color = GoGreyText, fontSize = 11.sp)
+                        Text(
+                            "Multi-profile anti-detect browser.",
+                            color = GoGreyText,
+                            fontSize = if (compact) 10.sp else 10.5.sp
+                        )
                     }
                 }
                                                                                                                 AboutFeatureRow(
                     icon = Icons.Filled.Group, iconBg = GoMintBg, iconTint = GoGreenDark,
+                    compact = compact,
                     title = "Up to 25 Profiles",
                     desc = "Everything free — no billing, no trial."
                 )
                 AboutFeatureRow(
                     icon = Icons.Filled.Shield, iconBg = Color(0xFFE8F0FE), iconTint = Color(0xFF1A73E8),
+                    compact = compact,
                     title = "Privacy First",
                     desc = "Per-profile cookies, proxy, user-agent, language, screen, WebGL and Canvas settings."
                 )
                 AboutFeatureRow(
                     icon = Icons.Filled.Schedule, iconBg = Color(0xFFF3E8FD), iconTint = Color(0xFF7B1FA2),
+                    compact = compact,
                     title = "Powerful Multi-Tab Browser",
                     desc = "With history, bookmarks, downloads, desktop mode, and find in page and translate."
                 )
                 AboutFeatureRow(
                     icon = Icons.Filled.Fingerprint, iconBg = Color(0xFFFDE7D9), iconTint = Color(0xFFE8710A),
+                    compact = compact,
                     title = "Advanced Fingerprint Protection",
                     desc = "JS-level fingerprint protection inside WebView – it is NOT a Chromium fork " +
                         "and advanced fingerprint tests can still detect the real device."
                 )
                 AboutFeatureRow(
                     icon = Icons.Filled.Bolt, iconBg = GoMintBg, iconTint = GoGreenDark,
+                    compact = compact,
                     title = "One Profile, Always",
                     desc = "Run one profile at a time. Data never leaves your phone."
                 )
@@ -1028,9 +1062,10 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                     onClick = onDismiss,
                     colors = ButtonDefaults.buttonColors(containerColor = GoGreen),
                     shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                    modifier = Modifier.fillMaxWidth().height(if (compact) 42.dp else 44.dp)
                 ) {
                     Text("OK", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
                 }
             }
         }
@@ -1043,23 +1078,35 @@ private fun AboutFeatureRow(
     icon: ImageVector,
     iconBg: Color,
     iconTint: Color,
+    compact: Boolean,
     title: String,
     desc: String
 ) {
     Row(verticalAlignment = Alignment.Top) {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(if (compact) 33.dp else 36.dp)
                 .clip(CircleShape)
                 .background(iconBg),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, null, tint = iconTint, modifier = Modifier.size(24.dp))
+            Icon(icon, null, tint = iconTint, modifier = Modifier.size(if (compact) 18.dp else 19.dp))
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = GoTitle)
-            Text(desc, color = GoGreyText, fontSize = 11.sp)
+            Text(
+                title,
+                fontWeight = FontWeight.Bold,
+                fontSize = if (compact) 11.5.sp else 12.sp,
+                color = GoTitle
+            )
+            Spacer(Modifier.height(1.dp))
+            Text(
+                desc,
+                color = GoGreyText,
+                fontSize = if (compact) 10.sp else 10.5.sp,
+                lineHeight = if (compact) 13.sp else 14.sp
+            )
         }
     }
 }
