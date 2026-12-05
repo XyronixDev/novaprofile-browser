@@ -67,7 +67,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
+
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Group
@@ -896,8 +896,7 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
                         proxyCheckResult = proxyCheck,
                         onClearNotice = { vm.clearNotices() },
                         proxyStore = proxyStore,
-                        onCheckFingerprint = { labProfile = it },
-                        onDelete = { pendingDelete = d }
+                        onCheckFingerprint = { labProfile = it }
                     )
                 }
             }
@@ -1116,11 +1115,10 @@ internal fun WaveHeader(content: @Composable () -> Unit) {
  */
 @Composable
 internal fun BottomWave(modifier: Modifier = Modifier) {
-    // One soft layered wave for every screen, matching the reference
-    // screenshots: a pale mint crest over a mid green layer over the
-    // dark base. Taller than the bottom buttons/nav so the crest
-    // stays visible behind them; scroll viewports end above this
-    // band so cards never slide into it.
+    // One two-layer wave for every screen: a pale mint crest over
+    // the dark base. Taller than the bottom buttons/nav so the
+    // crest stays visible behind them; scroll viewports end above
+    // this band so cards never slide into it.
     Canvas(modifier = modifier.fillMaxWidth().height(100.dp)) {
         val w = size.width
         val h = size.height
@@ -1133,15 +1131,7 @@ internal fun BottomWave(modifier: Modifier = Modifier) {
             close()
         }
         drawPath(palePath, Color(0xFF9BE7C7))
-        val midPath = Path().apply {
-            moveTo(0f, h)
-            lineTo(w, h)
-            lineTo(w, h * 0.52f)
-            cubicTo(w * 0.80f, h * 0.28f, w * 0.52f, h * 0.78f, w * 0.30f, h * 0.50f)
-            cubicTo(w * 0.16f, h * 0.34f, w * 0.07f, h * 0.52f, 0f, h * 0.42f)
-            close()
-        }
-        drawPath(midPath, Color(0xFF4ADE9E))
+
         val darkPath = Path().apply {
             moveTo(0f, h)
             lineTo(w, h)
@@ -1353,8 +1343,7 @@ private fun BottomNavItem(
 private fun PillTabs(
     profileCount: Int,
     selectedPage: Int,
-    onSelectPage: (Int) -> Unit,
-    onOpenSettings: () -> Unit
+    onSelectPage: (Int) -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -1380,25 +1369,7 @@ private fun PillTabs(
                 "Profiles ($profileCount)",
                 color = Color.White,
                 fontWeight = if (selectedPage == 0) FontWeight.Bold else FontWeight.Normal,
-                fontSize = 13.sp,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(24.dp))
-                .clickable { onOpenSettings() }
-                .padding(horizontal = 6.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(Icons.Filled.Settings, null, tint = Color.White, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(
-                "Settings",
-                color = Color.White,
+
                 fontSize = 13.sp,
                 maxLines = 1,
                 softWrap = false
@@ -1522,8 +1493,7 @@ private fun ProfilesScreen(
             PillTabs(
                 profileCount = profiles.size,
                 selectedPage = pagerState.currentPage,
-                onSelectPage = { page -> scope.launch { pagerState.animateScrollToPage(page) } },
-                onOpenSettings = onOpenSettings
+                onSelectPage = { page -> scope.launch { pagerState.animateScrollToPage(page) } }
             )
             HorizontalPager(
                 state = pagerState,
@@ -1828,34 +1798,7 @@ private fun ProfileCard(
                         }
                     }
                 }
-                Box {
-                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            Icons.Filled.MoreVert,
-                            contentDescription = "Profile options",
-                            tint = GoTitle,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Check Fingerprint") },
-                            onClick = { menuOpen = false; onCheckFingerprint() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Edit") },
-                            onClick = { menuOpen = false; onEdit() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Duplicate") },
-                            onClick = { menuOpen = false; onDuplicate() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Delete", color = Color(0xFFD93025)) },
-                            onClick = { menuOpen = false; onDelete() }
-                        )
-                    }
-                }
+
             }
             Spacer(Modifier.height(7.dp))
             // Bottom action bar: Launch | Edit | More.
@@ -1925,17 +1868,33 @@ private fun ProfileCard(
                         .height(24.dp)
                         .background(GoDivider)
                 )
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { menuOpen = true }
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("•••", fontWeight = FontWeight.Bold, color = GoTitle, fontSize = 13.sp, maxLines = 1, softWrap = false)
-                    Spacer(Modifier.width(6.dp))
-                    Text("More", fontWeight = FontWeight.Bold, color = GoTitle, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                Box(Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { menuOpen = true }
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("•••", fontWeight = FontWeight.Bold, color = GoTitle, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                        Spacer(Modifier.width(6.dp))
+                        Text("More", fontWeight = FontWeight.Bold, color = GoTitle, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Check Fingerprint") },
+                            onClick = { menuOpen = false; onCheckFingerprint() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Duplicate") },
+                            onClick = { menuOpen = false; onDuplicate() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Delete", color = Color(0xFFD93025)) },
+                            onClick = { menuOpen = false; onDelete() }
+                        )
+                    }
                 }
             }
             // v2.8.26 (DDG port): a proxy check / launch result is
@@ -1972,8 +1931,7 @@ private fun AddEditFormScreen(
     proxyCheckResult: String?,
     onClearNotice: () -> Unit,
     proxyStore: ProxyStore,
-    onCheckFingerprint: (Profile) -> Unit,
-    onDelete: () -> Unit = {}
+    onCheckFingerprint: (Profile) -> Unit
 ) {
     var error by remember { mutableStateOf<String?>(null) }
     var nameError by remember { mutableStateOf(false) }
@@ -2243,9 +2201,9 @@ private fun AddEditFormScreen(
         }
         // Bottom buttons (main form view only).
         if (!proxyPickerOpen && extSection == null) {
-            // v2.8.25: the reference bottom rows differ per screen —
-            // Add: Cancel (mint, left) + Add Profile (green, right);
-            // Edit: Save Profile (mint, left) + Cancel (white, right).
+            // Cancel sits left and the confirming action right on
+            // both forms: Add is Cancel (mint) + Add Profile
+            // (green); Edit is Cancel (white) + Save Profile (mint).
             val trySave: () -> Unit = {
                 when {
                     draft.name.isBlank() -> {
@@ -2273,6 +2231,20 @@ private fun AddEditFormScreen(
             ) {
                 if (editing) {
                     Button(
+                        onClick = onCancel,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White,
+                            contentColor = GoTitle
+                        ),
+                        shape = RoundedCornerShape(28.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(56.dp)
+                    ) {
+                        Text("Cancel", fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, softWrap = false)
+                    }
+                    Button(
                         onClick = trySave,
                         enabled = connectingCountry == null,
                         colors = ButtonDefaults.buttonColors(
@@ -2295,20 +2267,7 @@ private fun AddEditFormScreen(
                             maxLines = 1,
                             softWrap = false
                         )
-                    }
-                    Button(
-                        onClick = onCancel,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White,
-                            contentColor = GoTitle
-                        ),
-                        shape = RoundedCornerShape(28.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(56.dp)
-                    ) {
-                        Text("Cancel", fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, softWrap = false)
+
                     }
                 } else {
                     Button(
@@ -2348,24 +2307,7 @@ private fun AddEditFormScreen(
                             softWrap = false
                         )
                     }
-                }
-            }
-            if (editing) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onDelete() }
-                        .padding(vertical = 6.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Filled.Delete, null, tint = Color(0xFFD93025), modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "Delete Profile",
-                        color = Color(0xFFD93025),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
+
                     )
                 }
             }
