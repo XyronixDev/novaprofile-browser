@@ -2364,8 +2364,6 @@ private fun AddEditFormScreen(
                             softWrap = false
                         )
                     }
-
-                    )
                 }
             }
         }
