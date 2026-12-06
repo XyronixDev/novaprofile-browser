@@ -55,7 +55,7 @@
     <string name="subscriptionOnboardingFeature2Title">Identity Theft Restoration</string>
     <string name="subscriptionOnboardingFeature2Description">If your identity is stolen, let us handle the stress and expense to help you restore it.</string>
     <string name="subscriptionOnboardingFeature3Title">Advanced Models in Duck.ai </string>
-    <string name="subscriptionOnboardingFeature3Description">You get advanced AI models and higher limits, all anonymized by DuckDuckGo.</string>
+    <string name="subscriptionOnboardingFeature3Description">You get advanced AI models and higher limits, all anonymized by NovaProfile.</string>
     <string name="subscriptionOnboardingFeature4Title">Personal Information Removal</string>
     <string name="subscriptionOnboardingFeature4Description">Find and remove your personal info from sites that store and sell it, reducing spam. </string>
     <string name="subscriptionOnboardingFeaturesPrimaryButton">Next</string>
@@ -72,14 +72,14 @@
     <string name="subscriptionOnboardingPlatformWindows">Windows</string>
 
     <!-- Feature detail: VPN -->
-    <string name="subscriptionOnboardingFeatureInfoVpnTitle">DuckDuckGo VPN</string>
+    <string name="subscriptionOnboardingFeatureInfoVpnTitle">NovaProfile VPN</string>
     <string name="subscriptionOnboardingFeatureInfoVpnDescription">Encrypt your connection across browsers and apps, and hide your location and IP address with a VPN built for speed and simplicity.</string>
     <string name="subscriptionOnboardingFeatureInfoVpnItem1Title">Devices</string>
     <string name="subscriptionOnboardingFeatureInfoVpnItem1Description">Full-device coverage on up to 5 devices at once.</string>
     <string name="subscriptionOnboardingFeatureInfoVpnItem2Title">Strict no-logging policy</string>
     <string name="subscriptionOnboardingFeatureInfoVpnItem2Description">We don\'t log or store data that can connect you to your online activity. And because connections are encrypted, your internet provider can\'t see your online traffic either.</string>
     <string name="subscriptionOnboardingFeatureInfoVpnItem3Title">Easy to use</string>
-    <string name="subscriptionOnboardingFeatureInfoVpnItem3Description">No need to install a separate app. Connect in just one click in the DuckDuckGo browser and check VPN status at a glance.</string>
+    <string name="subscriptionOnboardingFeatureInfoVpnItem3Description">No need to install a separate app. Connect in just one click in the NovaProfile browser and check VPN status at a glance.</string>
     <string name="subscriptionOnboardingFeatureInfoVpnItem4Title">Full-device coverage on desktop and mobile</string>
     <string name="subscriptionOnboardingFeatureInfoVpnItem4Description">Encrypt online traffic across browsers and apps on up to 5 devices at once.</string>
     <string name="subscriptionOnboardingFeatureInfoVpnItem5Title">Fast and reliable</string>
@@ -124,15 +124,15 @@
     <string name="subscriptionOnboardingFeatureInfoDuckAiItem3Title">Premium AI models without a premium price</string>
     <string name="subscriptionOnboardingFeatureInfoDuckAiItem3Description">Subscribers get multiple AI models for cheaper than the cost of subscribing to each model individually from the model providers.</string>
     <string name="subscriptionOnboardingFeatureInfoDuckAiItem4Title">Access from any browser, on any device</string>
-    <string name="subscriptionOnboardingFeatureInfoDuckAiItem4Description">You can access Duck.ai\'s advanced AI models in any web browser by activating your subscription in Duck.ai settings. Duck.ai is also built in to the DuckDuckGo browser, giving you easy access to Duck.ai while browsing.</string>
+    <string name="subscriptionOnboardingFeatureInfoDuckAiItem4Description">You can access Duck.ai\'s advanced AI models in any web browser by activating your subscription in Duck.ai settings. Duck.ai is also built in to the NovaProfile browser, giving you easy access to Duck.ai while browsing.</string>
 
     <!-- Feature detail: Personal Information Removal -->
     <string name="subscriptionOnboardingFeatureInfoPirTitle">Personal Information Removal</string>
-    <string name="subscriptionOnboardingFeatureInfoPirDescription">DuckDuckGo finds and removes your personal info from data broker sites, helping to combat identity theft and spam.</string>
+    <string name="subscriptionOnboardingFeatureInfoPirDescription">NovaProfile finds and removes your personal info from data broker sites, helping to combat identity theft and spam.</string>
     <string name="subscriptionOnboardingFeatureInfoPirItem1Title">Platforms</string>
     <string name="subscriptionOnboardingFeatureInfoPirItem1Description">Personal Information Removal is only available on iOS, Mac and Windows.</string>
     <string name="subscriptionOnboardingFeatureInfoPirItem2Title">Repeatedly scans data broker sites that sell your information</string>
-    <string name="subscriptionOnboardingFeatureInfoPirItem2Description">Find and remove your personal information from data broker sites around the web. DuckDuckGo re-scans regularly to minimize the risk of your info reappearing.</string>
+    <string name="subscriptionOnboardingFeatureInfoPirItem2Description">Find and remove your personal information from data broker sites around the web. NovaProfile re-scans regularly to minimize the risk of your info reappearing.</string>
     <string name="subscriptionOnboardingFeatureInfoPirItem3Title">Your info stays on your device, not our servers</string>
     <string name="subscriptionOnboardingFeatureInfoPirItem3Description">Unlike other services, the automated removal process happens entirely on your device, not remote servers — your device stores the personal information you provide during setup and initiates removal requests.</string>
     <string name="subscriptionOnboardingFeatureInfoPirItem4Title">Automated removals save you time and effort</string>
