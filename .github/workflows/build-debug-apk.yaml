@@ -69,6 +69,7 @@ jobs:
             echo "Debug signing properties missing or empty; generating a standard debug keystore."
             mkdir -p "$(dirname "$PROPS")"
             if [ ! -s "$KEYSTORE" ]; then
+              rm -f "$KEYSTORE"
               keytool -genkeypair -v -keystore "$KEYSTORE" -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
             fi
             printf 'key.store=android\nkey.store.password=android\nkey.alias=androiddebugkey\nkey.alias.password=android\n' > "$PROPS"
