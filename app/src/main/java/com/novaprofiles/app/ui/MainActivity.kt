@@ -171,6 +171,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -939,17 +940,27 @@ private fun AboutDialog(onDismiss: () -> Unit) {
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         // Centered popup card: at most 400dp wide and 75% of the
-        // screen tall on every device. Short screens switch to
-        // compact sizes so all content fits without scrolling;
-        // the scroll state stays only as a safety net for extreme
-        // heights (landscape) where a physical fit is impossible.
+        // screen tall on every device. Four size tiers keep all
+        // content inside the cap without scrolling: the tier is
+        // picked from the height left after dividing by the font
+        // scale, so large-font phones step down a tier too. The
+        // scroll state stays only as a safety net for extreme
+        // cases (landscape, smallest screens at largest font)
+        // where a physical fit is impossible.
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp, vertical = 24.dp),
             contentAlignment = Alignment.Center
         ) {
-            val compact = maxHeight < 700.dp
+            val fontScale = LocalDensity.current.fontScale
+            val effH = maxHeight.value / fontScale
+            val tier = when {
+                effH < 520f -> 3
+                effH < 640f -> 2
+                effH < 800f -> 1
+                else -> 0
+            }
             Card(
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -962,21 +973,21 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(if (compact) 14.dp else 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
+                        .padding(when (tier) { 0 -> 16.dp; 1 -> 12.dp; 2 -> 10.dp; else -> 8.dp }),
+                    verticalArrangement = Arrangement.spacedBy(when (tier) { 0 -> 8.dp; 1 -> 4.dp; 2 -> 3.dp; else -> 2.dp })
                 ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(if (compact) 30.dp else 34.dp)
+                            .size(when (tier) { 0 -> 34.dp; 1 -> 28.dp; 2 -> 26.dp; else -> 24.dp })
                             .clip(CircleShape)
                             .background(GoGreen),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("i", color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (compact) 14.sp else 15.sp)
+                        Text("i", color = Color.White, fontWeight = FontWeight.Bold, fontSize = when (tier) { 0 -> 15.sp; 1 -> 13.sp; 2 -> 12.sp; else -> 11.5.sp })
                     }
                     Spacer(Modifier.width(10.dp))
-                    Text("About NovaProfile", fontWeight = FontWeight.Bold, fontSize = if (compact) 15.sp else 16.sp, color = GoTitle)
+                    Text("About NovaProfile", fontWeight = FontWeight.Bold, fontSize = when (tier) { 0 -> 16.sp; 1 -> 14.sp; 2 -> 13.5.sp; else -> 13.sp }, color = GoTitle)
                 }
                 Box(
                     modifier = Modifier
@@ -992,7 +1003,7 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                         painter = painterResource(R.drawable.ic_launcher_foreground_novaprofile),
                         contentDescription = null,
                         modifier = Modifier
-                            .size(if (compact) 42.dp else 46.dp)
+                            .size(when (tier) { 0 -> 46.dp; 1 -> 38.dp; 2 -> 34.dp; else -> 30.dp })
                             .background(GoGreen, RoundedCornerShape(11.dp))
                             .clip(RoundedCornerShape(11.dp))
                     )
@@ -1001,45 +1012,45 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                         Text(
                             "NovaProfile ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
                             fontWeight = FontWeight.Bold,
-                            fontSize = if (compact) 12.5.sp else 13.sp,
-                            lineHeight = if (compact) 15.sp else 16.sp,
+                            fontSize = when (tier) { 0 -> 13.sp; 1 -> 12.sp; 2 -> 11.5.sp; else -> 11.sp },
+                            lineHeight = when (tier) { 0 -> 16.sp; 1 -> 14.sp; 2 -> 13.5.sp; else -> 13.sp },
                             color = GoTitle
                         )
                         Text(
                             "Multi-profile anti-detect browser.",
                             color = GoGreyText,
-                            fontSize = if (compact) 10.sp else 10.5.sp
+                            fontSize = when (tier) { 0 -> 10.5.sp; 1 -> 9.5.sp; 2 -> 9.sp; else -> 8.5.sp }
                         )
                     }
                 }
                                                                                                                 AboutFeatureRow(
                     icon = Icons.Filled.Group, iconBg = GoMintBg, iconTint = GoGreenDark,
-                    compact = compact,
+                    tier = tier,
                     title = "Up to 25 Profiles",
                     desc = "Everything free — no billing, no trial."
                 )
                 AboutFeatureRow(
                     icon = Icons.Filled.Shield, iconBg = Color(0xFFE8F0FE), iconTint = Color(0xFF1A73E8),
-                    compact = compact,
+                    tier = tier,
                     title = "Privacy First",
                     desc = "Per-profile cookies, proxy, user-agent, language, screen, WebGL and Canvas settings."
                 )
                 AboutFeatureRow(
                     icon = Icons.Filled.Schedule, iconBg = Color(0xFFF3E8FD), iconTint = Color(0xFF7B1FA2),
-                    compact = compact,
+                    tier = tier,
                     title = "Powerful Multi-Tab Browser",
                     desc = "With history, bookmarks, downloads, desktop mode, and find in page and translate."
                 )
                 AboutFeatureRow(
                     icon = Icons.Filled.Fingerprint, iconBg = Color(0xFFFDE7D9), iconTint = Color(0xFFE8710A),
-                    compact = compact,
+                    tier = tier,
                     title = "Advanced Fingerprint Protection",
                     desc = "JS-level fingerprint protection inside WebView – it is NOT a Chromium fork " +
                         "and advanced fingerprint tests can still detect the real device."
                 )
                 AboutFeatureRow(
                     icon = Icons.Filled.Bolt, iconBg = GoMintBg, iconTint = GoGreenDark,
-                    compact = compact,
+                    tier = tier,
                     title = "One Profile, Always",
                     desc = "Run one profile at a time. Data never leaves your phone."
                 )
@@ -1048,23 +1059,23 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(GoMintBg)
-                        .padding(if (compact) 10.dp else 12.dp),
+                        .padding(when (tier) { 0 -> 12.dp; 1 -> 9.dp; 2 -> 7.dp; else -> 6.dp }),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Shield, null, tint = GoGreenDark, modifier = Modifier.size(if (compact) 22.dp else 24.dp))
+                    Icon(Icons.Filled.Shield, null, tint = GoGreenDark, modifier = Modifier.size(when (tier) { 0 -> 24.dp; 1 -> 20.dp; 2 -> 18.dp; else -> 16.dp }))
                     Spacer(Modifier.width(10.dp))
                     Column {
                     Text(
                         "Your Privacy. Our Priority.",
                         fontWeight = FontWeight.Bold,
-                        fontSize = if (compact) 11.5.sp else 12.sp,
+                        fontSize = when (tier) { 0 -> 12.sp; 1 -> 11.sp; 2 -> 10.5.sp; else -> 10.sp },
                         color = GoGreenDark
                     )
                     Text(
                         "Browse securely and anonymously with NovaProfile.",
                         color = GoGreyText,
-                        fontSize = if (compact) 10.sp else 10.5.sp,
-                        lineHeight = if (compact) 13.sp else 14.sp
+                        fontSize = when (tier) { 0 -> 10.5.sp; 1 -> 9.5.sp; 2 -> 9.sp; else -> 8.5.sp },
+                        lineHeight = when (tier) { 0 -> 14.sp; 1 -> 12.sp; 2 -> 11.sp; else -> 10.5.sp }
                     )
                 }
                 }
@@ -1072,7 +1083,7 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                     onClick = onDismiss,
                     colors = ButtonDefaults.buttonColors(containerColor = GoGreen),
                     shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.fillMaxWidth().height(if (compact) 42.dp else 44.dp)
+                    modifier = Modifier.fillMaxWidth().height(when (tier) { 0 -> 44.dp; 1 -> 40.dp; 2 -> 36.dp; else -> 34.dp })
                 ) {
                     Text("OK", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
@@ -1088,34 +1099,34 @@ private fun AboutFeatureRow(
     icon: ImageVector,
     iconBg: Color,
     iconTint: Color,
-    compact: Boolean,
+    tier: Int,
     title: String,
     desc: String
 ) {
     Row(verticalAlignment = Alignment.Top) {
         Box(
             modifier = Modifier
-                .size(if (compact) 33.dp else 36.dp)
+                .size(when (tier) { 0 -> 36.dp; 1 -> 30.dp; 2 -> 28.dp; else -> 26.dp })
                 .clip(CircleShape)
                 .background(iconBg),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, null, tint = iconTint, modifier = Modifier.size(if (compact) 18.dp else 19.dp))
+            Icon(icon, null, tint = iconTint, modifier = Modifier.size(when (tier) { 0 -> 19.dp; 1 -> 17.dp; 2 -> 16.dp; else -> 15.dp }))
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 title,
                 fontWeight = FontWeight.Bold,
-                fontSize = if (compact) 11.5.sp else 12.sp,
+                fontSize = when (tier) { 0 -> 12.sp; 1 -> 11.sp; 2 -> 10.5.sp; else -> 10.sp },
                 color = GoTitle
             )
             Spacer(Modifier.height(1.dp))
             Text(
                 desc,
                 color = GoGreyText,
-                fontSize = if (compact) 10.sp else 10.5.sp,
-                lineHeight = if (compact) 13.sp else 14.sp
+                fontSize = when (tier) { 0 -> 10.5.sp; 1 -> 9.5.sp; 2 -> 9.sp; else -> 8.5.sp },
+                lineHeight = when (tier) { 0 -> 14.sp; 1 -> 12.sp; 2 -> 11.sp; else -> 10.5.sp }
             )
         }
     }
