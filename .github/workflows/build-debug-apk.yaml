@@ -86,7 +86,7 @@ jobs:
 
       - name: Obtain debug apk
         if: always()
-        run: cp "$(find . -regex '.*outputs/apk/.*internal-debug.apk')" pr-ddg-debug.apk
+        run: cp "$(find . -regex '.*outputs/apk/internal/debug/.*-arm64-v8a-debug.apk')" pr-ddg-debug.apk
 
       - name: Upload debug apk
         if: always()
