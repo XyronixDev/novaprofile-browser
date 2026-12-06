@@ -156,6 +156,7 @@
     <string name="settingsPrivateSearchTitle">Private Search</string>
     <string name="settingsGeneral" instruction="List item for general settings">General</string>
     <string name="settingsWebTrackingProtectionTitle">Web Tracking Protection</string>
+    <string name="settingsAdBlockerTitle">Ad Blocker</string>
     <string name="settingsHeadingMainSettings">Other Settings</string>
     <string name="settingsPermissionsSetting">Permissions</string>
     <string name="settingsSyncSetting">Sync &amp; Backup</string>
