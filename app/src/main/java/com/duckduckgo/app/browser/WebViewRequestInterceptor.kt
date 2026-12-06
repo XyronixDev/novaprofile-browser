@@ -55,6 +55,7 @@ import com.duckduckgo.request.filterer.api.RequestFilterer
 import com.duckduckgo.request.interception.api.RequestBlocklist
 import com.duckduckgo.tracker.detection.api.TrackerDetector
 import com.duckduckgo.user.agent.api.UserAgentProvider
+import com.novaprofiles.app.util.NovaAdBlocker
 import com.novaprofiles.app.util.NovaProfileSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -226,6 +227,14 @@ class WebViewRequestInterceptor(
                 return WebResourceResponse(null, null, null)
             }
             return null
+        }
+
+        if (!request.isForMainFrame && url != null &&
+            !userAllowListRepository.isUriInUserAllowList(documentUri) &&
+            NovaAdBlocker.shouldBlock(webView.context, url, documentUri)
+        ) {
+            logcat { "Blocking ad request by NovaProfile ad blocker" }
+            return WebResourceResponse(null, null, null)
         }
 
         return getWebResourceResponse(request, documentUri, webViewClientListener)
