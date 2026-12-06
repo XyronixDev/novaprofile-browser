@@ -61,6 +61,21 @@ jobs:
       - name: Capture runner info for build scans
         uses: ./.github/actions/develocity-runner-info
 
+      - name: Generate debug keystore if secrets are missing
+        run: |
+          PROPS="$HOME/jenkins_static/com.duckduckgo.mobile.android/ddg_android_debug_build.properties"
+          KEYSTORE="$HOME/jenkins_static/com.duckduckgo.mobile.android/android"
+          if [ ! -s "$PROPS" ]; then
+            echo "Debug signing properties missing or empty; generating a standard debug keystore."
+            mkdir -p "$(dirname "$PROPS")"
+            if [ ! -s "$KEYSTORE" ]; then
+              keytool -genkeypair -v -keystore "$KEYSTORE" -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
+            fi
+            printf 'key.store=android\nkey.store.password=android\nkey.alias=androiddebugkey\nkey.alias.password=android\n' > "$PROPS"
+          else
+            echo "Debug signing properties present; using decoded keystore."
+          fi
+
       - name: Assemble the project
         env:
           MALICIOUS_SITE_PROTECTION_AUTH_TOKEN: ${{ secrets.MALICIOUS_SITE_PROTECTION_AUTH_TOKEN }}
