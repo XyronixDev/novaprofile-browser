@@ -33,6 +33,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.novaprofiles.app.util.FingerprintJs
+import com.novaprofiles.app.util.NovaAdBlocker
 import com.novaprofiles.app.util.ClientHints
 import com.novaprofiles.app.util.NovaProfileSession
 import androidx.annotation.StringRes
@@ -655,6 +656,9 @@ class BrowserWebViewClient @Inject constructor(
         NovaProfileSession.currentProfile()?.let { profile ->
             webView.evaluateJavascript(FingerprintJs.build(profile), null)
         }
+        if (NovaAdBlocker.isEnabled(webView.context)) {
+            webView.evaluateJavascript(NovaAdBlocker.cosmeticJs(), null)
+        }
         webViewClientListener?.onMainFrameNavigationCommitted()
         if (url != null && pageLoadFeature.pageLoadTimeoutWatchdog().isEnabled()) pageLoadTimeoutWatchdog.onCommitted(url)
 
@@ -818,6 +822,9 @@ class BrowserWebViewClient @Inject constructor(
         // (same as onPageStarted — some pages reset overrides on load).
         NovaProfileSession.currentProfile()?.let { profile ->
             webView.evaluateJavascript(FingerprintJs.build(profile), null)
+        }
+        if (NovaAdBlocker.isEnabled(webView.context)) {
+            webView.evaluateJavascript(NovaAdBlocker.cosmeticJs(), null)
         }
         url?.let { pageLoadTimeoutWatchdog.onFinished(it) }
 
