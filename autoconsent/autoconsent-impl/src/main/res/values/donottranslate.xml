@@ -15,7 +15,7 @@
   -->
 
 <resources>
-    <string name="autoconsentPopupBrand" translatable="false">DuckDuckGo</string>
+    <string name="autoconsentPopupBrand" translatable="false">NovaProfile</string>
     <string name="autoconsent_onboarding_reject_optional_cookies_primary">Reject optional cookies</string>
     <string name="autoconsent_onboarding_reject_optional_cookies_secondary">Maximizes privacy and closes cookie pop-ups</string>
     <string name="autoconsent_onboarding_accept_non_opt_out_cookies_primary">Accept some cookies</string>
