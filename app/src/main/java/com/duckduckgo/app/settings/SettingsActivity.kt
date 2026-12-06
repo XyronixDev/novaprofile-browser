@@ -101,6 +101,7 @@ import com.duckduckgo.settings.api.CompleteSetupSettingsPlugin
 import com.duckduckgo.settings.api.OtherSettingsPlugin
 import com.duckduckgo.settings.api.ProSettingsPlugin
 import com.duckduckgo.settings.api.ProtectionsSettingsPlugin
+import com.novaprofiles.app.util.NovaAdBlocker
 import com.duckduckgo.settings.api.ThreatProtectionSettingsPlugin
 import com.duckduckgo.subscriptions.api.SubscriptionFeedbackScreens.GeneralSubscriptionFeedbackScreenNoParams
 import com.duckduckgo.sync.api.SyncActivityWithEmptyParams
@@ -265,6 +266,12 @@ class SettingsActivity : DuckDuckGoActivity() {
             privateSearchSetting.setClickListener { viewModel.onPrivateSearchSettingClicked() }
             webTrackingProtectionSetting.setClickListener { viewModel.onWebTrackingProtectionSettingClicked() }
             cookiePopupProtectionSetting.setClickListener { viewModel.onCookiePopupProtectionSettingClicked() }
+            adBlockerSetting.setStatus(isOn = NovaAdBlocker.isEnabled(this@SettingsActivity))
+            adBlockerSetting.setClickListener {
+                val enabled = !NovaAdBlocker.isEnabled(this@SettingsActivity)
+                NovaAdBlocker.setEnabled(this@SettingsActivity, enabled)
+                adBlockerSetting.setStatus(isOn = enabled)
+            }
             emailSetting.setClickListener { viewModel.onEmailProtectionSettingClicked() }
             vpnSetting.setClickListener { viewModel.onAppTPSettingClicked() }
             widgetPromptSetting.setOnClickListener { viewModel.userRequestedToAddHomeScreenWidget() }
