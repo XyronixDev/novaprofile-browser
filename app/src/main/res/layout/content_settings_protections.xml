@@ -50,6 +50,13 @@
         app:leadingIcon="@drawable/shield_color_24"
         app:primaryText="@string/settingsWebTrackingProtectionTitle" />
 
+    <com.duckduckgo.common.ui.view.listitem.SettingsListItem
+        android:id="@+id/adBlockerSetting"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:leadingIcon="@drawable/ic_ads_tracking_blocked"
+        app:primaryText="@string/settingsAdBlockerTitle" />
+
     <LinearLayout
         android:id="@+id/protectionsPluginsPlaceholder"
         android:layout_width="match_parent"
