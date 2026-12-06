@@ -951,15 +951,15 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(when (tier) { 0 -> 34.dp; 1 -> 28.dp; 2 -> 26.dp; else -> 24.dp })
+                            .size(40.dp)
                             .clip(CircleShape)
                             .background(GoGreen),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("i", color = Color.White, fontWeight = FontWeight.Bold, fontSize = when (tier) { 0 -> 15.sp; 1 -> 13.sp; 2 -> 12.sp; else -> 11.5.sp })
+                        Text("i", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     }
-                    Spacer(Modifier.width(10.dp))
-                    Text("About NovaProfile", fontWeight = FontWeight.Bold, fontSize = when (tier) { 0 -> 16.sp; 1 -> 14.sp; 2 -> 13.5.sp; else -> 13.sp }, color = GoTitle)
+                    Spacer(Modifier.width(12.dp))
+                    Text("About NovaProfile", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = GoTitle)
                 }
                 Box(
                     modifier = Modifier
@@ -975,90 +975,67 @@ private fun AboutDialog(onDismiss: () -> Unit) {
                         painter = painterResource(R.drawable.ic_launcher_foreground_novaprofile),
                         contentDescription = null,
                         modifier = Modifier
-                            .size(when (tier) { 0 -> 46.dp; 1 -> 38.dp; 2 -> 34.dp; else -> 30.dp })
+                            .size(44.dp)
                             .background(GoGreen, RoundedCornerShape(11.dp))
                             .clip(RoundedCornerShape(11.dp))
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
                             "NovaProfile ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = when (tier) { 0 -> 13.sp; 1 -> 12.sp; 2 -> 11.5.sp; else -> 11.sp },
-                            lineHeight = when (tier) { 0 -> 16.sp; 1 -> 14.sp; 2 -> 13.5.sp; else -> 13.sp },
-                            color = GoTitle
+                            fontWeight = FontWeight.Bold, fontSize = 13.sp, color = GoTitle
                         )
-                        Text(
-                            "Multi-profile anti-detect browser.",
-                            color = GoGreyText,
-                            fontSize = when (tier) { 0 -> 10.5.sp; 1 -> 9.5.sp; 2 -> 9.sp; else -> 8.5.sp }
-                        )
+                        Text("Multi-profile anti-detect browser.", color = GoGreyText, fontSize = 11.sp)
                     }
                 }
-                                                                                                                AboutFeatureRow(
+                AboutFeatureRow(
                     icon = Icons.Filled.Group, iconBg = GoMintBg, iconTint = GoGreenDark,
-                    tier = tier,
                     title = "Up to 25 Profiles",
                     desc = "Everything free — no billing, no trial."
                 )
                 AboutFeatureRow(
                     icon = Icons.Filled.Shield, iconBg = Color(0xFFE8F0FE), iconTint = Color(0xFF1A73E8),
-                    tier = tier,
                     title = "Privacy First",
                     desc = "Per-profile cookies, proxy, user-agent, language, screen, WebGL and Canvas settings."
                 )
                 AboutFeatureRow(
                     icon = Icons.Filled.Schedule, iconBg = Color(0xFFF3E8FD), iconTint = Color(0xFF7B1FA2),
-                    tier = tier,
                     title = "Powerful Multi-Tab Browser",
                     desc = "With history, bookmarks, downloads, desktop mode, and find in page and translate."
                 )
                 AboutFeatureRow(
                     icon = Icons.Filled.Fingerprint, iconBg = Color(0xFFFDE7D9), iconTint = Color(0xFFE8710A),
-                    tier = tier,
                     title = "Advanced Fingerprint Protection",
                     desc = "JS-level fingerprint protection inside WebView – it is NOT a Chromium fork " +
                         "and advanced fingerprint tests can still detect the real device."
                 )
                 AboutFeatureRow(
                     icon = Icons.Filled.Bolt, iconBg = GoMintBg, iconTint = GoGreenDark,
-                    tier = tier,
                     title = "One Profile, Always",
                     desc = "Run one profile at a time. Data never leaves your phone."
                 )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .background(GoMintBg)
-                        .padding(when (tier) { 0 -> 12.dp; 1 -> 9.dp; 2 -> 7.dp; else -> 6.dp }),
+                        .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Shield, null, tint = GoGreenDark, modifier = Modifier.size(when (tier) { 0 -> 24.dp; 1 -> 20.dp; 2 -> 18.dp; else -> 16.dp }))
-                    Spacer(Modifier.width(10.dp))
+                    Icon(Icons.Filled.Shield, null, tint = GoGreenDark, modifier = Modifier.size(28.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column {
-                    Text(
-                        "Your Privacy. Our Priority.",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = when (tier) { 0 -> 12.sp; 1 -> 11.sp; 2 -> 10.5.sp; else -> 10.sp },
-                        color = GoGreenDark
-                    )
-                    Text(
-                        "Browse securely and anonymously with NovaProfile.",
-                        color = GoGreyText,
-                        fontSize = when (tier) { 0 -> 10.5.sp; 1 -> 9.5.sp; 2 -> 9.sp; else -> 8.5.sp },
-                        lineHeight = when (tier) { 0 -> 14.sp; 1 -> 12.sp; 2 -> 11.sp; else -> 10.5.sp }
-                    )
-                }
+                        Text("Your Privacy. Our Priority.", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = GoGreenDark)
+                        Text("Browse securely and anonymously with NovaProfile.", color = GoGreyText, fontSize = 11.sp)
+                    }
                 }
                 Button(
                     onClick = onDismiss,
                     colors = ButtonDefaults.buttonColors(containerColor = GoGreen),
                     shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.fillMaxWidth().height(when (tier) { 0 -> 44.dp; 1 -> 40.dp; 2 -> 36.dp; else -> 34.dp })
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
                     Text("OK", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                }
                 }
             }
         }
