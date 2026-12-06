@@ -36,7 +36,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -47,14 +47,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -171,8 +171,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.window.DialogProperties
+
+
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -935,47 +935,19 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
 /** Rich About card — header, app row, 5 feature rows, mint banner, OK. */
 @Composable
 private fun AboutDialog(onDismiss: () -> Unit) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        // Centered popup card: at most 400dp wide and 75% of the
-        // screen tall on every device. Four size tiers keep all
-        // content inside the cap without scrolling: the tier is
-        // picked from the height left after dividing by the font
-        // scale, so large-font phones step down a tier too. The
-        // scroll state stays only as a safety net for extreme
-        // cases (landscape, smallest screens at largest font)
-        // where a physical fit is impossible.
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 24.dp),
-            contentAlignment = Alignment.Center
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            val fontScale = LocalDensity.current.fontScale
-            val effH = maxHeight.value / fontScale
-            val tier = when {
-                effH < 520f -> 3
-                effH < 640f -> 2
-                effH < 800f -> 1
-                else -> 0
-            }
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+            Column(
                 modifier = Modifier
-                    .widthIn(max = 400.dp)
-                    .fillMaxWidth(0.94f)
-                    .heightIn(max = (maxHeight.value * 0.75f).dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(when (tier) { 0 -> 16.dp; 1 -> 12.dp; 2 -> 10.dp; else -> 8.dp }),
-                    verticalArrangement = Arrangement.spacedBy(when (tier) { 0 -> 8.dp; 1 -> 4.dp; 2 -> 3.dp; else -> 2.dp })
-                ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -1099,35 +1071,23 @@ private fun AboutFeatureRow(
     icon: ImageVector,
     iconBg: Color,
     iconTint: Color,
-    tier: Int,
     title: String,
     desc: String
 ) {
     Row(verticalAlignment = Alignment.Top) {
         Box(
             modifier = Modifier
-                .size(when (tier) { 0 -> 36.dp; 1 -> 30.dp; 2 -> 28.dp; else -> 26.dp })
+                .size(44.dp)
                 .clip(CircleShape)
                 .background(iconBg),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, null, tint = iconTint, modifier = Modifier.size(when (tier) { 0 -> 19.dp; 1 -> 17.dp; 2 -> 16.dp; else -> 15.dp }))
+            Icon(icon, null, tint = iconTint, modifier = Modifier.size(24.dp))
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                fontWeight = FontWeight.Bold,
-                fontSize = when (tier) { 0 -> 12.sp; 1 -> 11.sp; 2 -> 10.5.sp; else -> 10.sp },
-                color = GoTitle
-            )
-            Spacer(Modifier.height(1.dp))
-            Text(
-                desc,
-                color = GoGreyText,
-                fontSize = when (tier) { 0 -> 10.5.sp; 1 -> 9.5.sp; 2 -> 9.sp; else -> 8.5.sp },
-                lineHeight = when (tier) { 0 -> 14.sp; 1 -> 12.sp; 2 -> 11.sp; else -> 10.5.sp }
-            )
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = GoTitle)
+            Text(desc, color = GoGreyText, fontSize = 11.sp)
         }
     }
 }
@@ -1162,7 +1122,14 @@ internal fun WaveHeader(content: @Composable () -> Unit) {
                 cubicTo(w * 0.08f, h * 0.95f, w * 0.03f, h * 0.8f, 0f, h * 0.6f)
                 close()
             }
-            drawPath(mintPath, Color(0xFF9BE8C8))
+            drawPath(
+                mintPath,
+                Brush.verticalGradient(
+                    listOf(Color(0xFF9BE8C8), Color(0xFF9BE8C8).copy(alpha = 0.3f)),
+                    startY = 0f,
+                    endY = h
+                )
+            )
             // Dark wave on top, slightly higher.
             val darkPath = Path().apply {
                 moveTo(0f, 0f)
@@ -1184,28 +1151,36 @@ internal fun WaveHeader(content: @Composable () -> Unit) {
 @Composable
 internal fun BottomWave(modifier: Modifier = Modifier) {
     // One two-layer wave for every screen: a pale mint crest over
-    // the dark base. Taller than the bottom buttons/nav so the
-    // crest stays visible behind them; scroll viewports end above
-    // this band so cards never slide into it.
-    Canvas(modifier = modifier.fillMaxWidth().height(100.dp)) {
+    // the dark base. The crest fades into the page background and
+    // rises to the band's top edge, so no bare background strip
+    // shows around the wave. Scroll viewports end above this
+    // band so cards never slide into it.
+    Canvas(modifier = modifier.fillMaxWidth().height(70.dp)) {
         val w = size.width
         val h = size.height
         val palePath = Path().apply {
             moveTo(0f, h)
             lineTo(w, h)
-            lineTo(w, h * 0.30f)
-            cubicTo(w * 0.78f, h * 0.05f, w * 0.55f, h * 0.55f, w * 0.32f, h * 0.28f)
-            cubicTo(w * 0.18f, h * 0.12f, w * 0.08f, h * 0.30f, 0f, h * 0.18f)
+            lineTo(w, h * 0.16f)
+            cubicTo(w * 0.78f, h * 0.02f, w * 0.55f, h * 0.38f, w * 0.32f, h * 0.14f)
+            cubicTo(w * 0.18f, h * 0.02f, w * 0.08f, h * 0.16f, 0f, h * 0.08f)
             close()
         }
-        drawPath(palePath, Color(0xFF9BE7C7))
+        drawPath(
+            palePath,
+            Brush.verticalGradient(
+                listOf(Color(0x009BE7C7), Color(0xFF9BE7C7)),
+                startY = 0f,
+                endY = h * 0.5f
+            )
+        )
 
         val darkPath = Path().apply {
             moveTo(0f, h)
             lineTo(w, h)
-            lineTo(w, h * 0.74f)
-            cubicTo(w * 0.82f, h * 0.52f, w * 0.50f, h * 0.96f, w * 0.28f, h * 0.70f)
-            cubicTo(w * 0.14f, h * 0.56f, w * 0.06f, h * 0.72f, 0f, h * 0.64f)
+            lineTo(w, h * 0.55f)
+            cubicTo(w * 0.82f, h * 0.34f, w * 0.50f, h * 0.78f, w * 0.28f, h * 0.52f)
+            cubicTo(w * 0.14f, h * 0.38f, w * 0.06f, h * 0.55f, 0f, h * 0.46f)
             close()
         }
         drawPath(darkPath, GoHeaderDark)
@@ -2039,10 +2014,10 @@ private fun AddEditFormScreen(
             modifier = Modifier
                 .weight(1f)
                 // Sub-screens have no fixed bottom buttons, so their
-                // scroll viewport ends above the 100dp wave band:
+                // scroll viewport ends above the 70dp wave band:
                 // cards clip at the wave's top edge instead of
                 // sliding over it while scrolling.
-                .padding(bottom = if (extSection != null || proxyPickerOpen) 100.dp else 0.dp)
+                .padding(bottom = if (extSection != null || proxyPickerOpen) 70.dp else 0.dp)
                 .verticalScroll(scroll)
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
