@@ -16,8 +16,8 @@
 
 <resources>
 
-    <string name="newTabReturnHatchSerpPlaceholderTitle">DuckDuckGo - Protection. Privacy. Peace of mind.</string>
-    <string name="newTabReturnHatchDuckChatPlaceholderTitle">Duck.ai by DuckDuckGo. Private AI chat. Free.</string>
+    <string name="newTabReturnHatchSerpPlaceholderTitle">NovaProfile - Protection. Privacy. Peace of mind.</string>
+    <string name="newTabReturnHatchDuckChatPlaceholderTitle">Duck.ai by NovaProfile. Private AI chat. Free.</string>
 
     <string name="tabSwitcherContentDescription">Tabs</string>
     <string name="duck_ai_tab_label">Duck.ai</string>
