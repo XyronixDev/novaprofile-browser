@@ -124,16 +124,16 @@ class NativeInputLayout @JvmOverloads constructor(
             }
             lp.topMargin = targetTopMargin - paddingTop
             lp.marginStart = targetHorizontalMargin - paddingLeft
-            // The omnibar card's shadow wrapper carries an end margin this card
-            // does not, so the pill ends one keyline earlier there.
+            // Measured on device frames: the view pill ends at 267.5dp and this card
+            // at 271.5dp without the extra end margin, so 4dp aligns the right edges.
             lp.marginEnd = targetHorizontalMargin - paddingRight +
-                resources.getDimensionPixelSize(CommonR.dimen.keyline_2)
-        } else if (isBrowserSearchOnly && state.isBottom) {
-            // Bottom search-only omnibar: 16dp leading (paddingStart keyline_2 + this keyline_2) and 16dp
-            // trailing (paddingEnd keyline_1 + this) so the field is centred when full-width.
-            lp.marginStart = resources.getDimensionPixelSize(CommonR.dimen.keyline_2)
-            lp.marginEnd = resources.getDimensionPixelSize(CommonR.dimen.omnibarCardMarginHorizontal) -
                 resources.getDimensionPixelSize(CommonR.dimen.keyline_1)
+        } else if (isBrowserSearchOnly && state.isBottom) {
+            // Bottom search-only omnibar: 16dp leading (row padding keyline_2 + this keyline_2,
+            // after the leading icon zone) and a 16dp end margin, which with the inline
+            // buttons visible puts the pill's right edge where the view pill's ends.
+            lp.marginStart = resources.getDimensionPixelSize(CommonR.dimen.keyline_2)
+            lp.marginEnd = resources.getDimensionPixelSize(CommonR.dimen.omnibarCardMarginHorizontal)
         } else {
             // Reset the start margin so the omnibar value doesn't leak onto the shared Duck.ai card.
             // The bottom card keeps keyline_1 (Duck.ai needs 8dp with the wrapper's paddingEnd).
