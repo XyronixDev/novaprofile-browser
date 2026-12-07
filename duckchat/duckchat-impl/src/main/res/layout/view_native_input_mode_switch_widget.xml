@@ -21,7 +21,8 @@
         android:importantForAccessibility="no"
         android:scaleType="centerInside"
         android:visibility="gone"
-        android:src="@drawable/ic_arrow_left_24"
+        android:src="@drawable/ic_find_search_small_24"
+        app:tint="?attr/daxColorPrimaryIcon"
         app:layout_constraintBottom_toBottomOf="@id/inputModeWidgetLayout"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="@id/inputModeWidgetLayout" />
