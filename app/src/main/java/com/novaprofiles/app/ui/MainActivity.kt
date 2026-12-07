@@ -109,7 +109,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
@@ -138,6 +137,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -188,6 +188,8 @@ import androidx.compose.ui.unit.sp
 import com.novaprofiles.app.data.Profile
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import com.duckduckgo.app.browser.BrowserActivity
 import com.duckduckgo.app.browser.mode.AppLauncher
@@ -468,7 +470,6 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
     var draft by remember { mutableStateOf<Profile?>(null) }
     var editingId by remember { mutableStateOf<Long?>(null) }
     var proxyReturnToForm by remember { mutableStateOf(false) }
-    var runningIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var syncingIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     // v2.8.26 (DDG port): the profile whose last launch failed — its
     // result is shown on its own card (never at the bottom).
@@ -493,16 +494,18 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
 
     LaunchedEffect(Unit) { refreshDirect() }
 
-    /** Sessions (v2.0 Pro): tell a running browser to stop itself. */
-    fun stopProfile(id: Long?) {
-        val intent = Intent(NovaProfileSession.STOP_PROFILE_ACTION).apply {
-            setPackage(ctx.packageName)
-            if (id != null) putExtra(NovaProfileSession.EXTRA_PROFILE_ID, id)
+    // Coming back from the browser ends the session: the card
+    // shows Launch again, with no Stop button in between.
+    val activity = ctx as ComponentActivity
+    DisposableEffect(activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                NovaProfileSession.clearRunning(ctx)
+                ProxyHelper.clear(ContextCompat.getMainExecutor(ctx)) {}
+            }
         }
-        ctx.sendBroadcast(intent)
-        NovaProfileSession.clearRunning(ctx)
-        ProxyHelper.clear(ContextCompat.getMainExecutor(ctx)) {}
-        runningIds = if (id == null) emptySet() else runningIds - id
+        activity.lifecycle.addObserver(observer)
+        onDispose { activity.lifecycle.removeObserver(observer) }
     }
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -731,7 +734,6 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
                     }
                 }
                 if (launchProfile(toLaunch, query)) {
-                    runningIds = runningIds + p.id
                     vm.markRun(p.id)
                 }
             } finally {
@@ -774,7 +776,6 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
                     }
                 }
                 if (launchProfile(toLaunch, autoRunQuery)) {
-                    runningIds = runningIds + p.id
                     vm.markRun(p.id)
                 }
             }
@@ -823,10 +824,8 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
                 filter = filter,
                 onFilter = { filter = it },
                 savedProxies = savedProxies,
-                runningIds = runningIds,
                 syncingIds = syncingIds,
                 onLaunch = { runProfile(it) },
-                onStop = { stopProfile(it.id) },
                 onEdit = { openEditForm(it) },
                 onDelete = { pendingDelete = it },
                 onDuplicate = {
@@ -1465,10 +1464,8 @@ private fun ProfilesScreen(
     filter: ProfileFilter,
     onFilter: (ProfileFilter) -> Unit,
     savedProxies: List<ProxyEntry>,
-    runningIds: Set<Long>,
     syncingIds: Set<Long>,
     onLaunch: (Profile) -> Unit,
-    onStop: (Profile) -> Unit,
     onEdit: (Profile) -> Unit,
     onDelete: (Profile) -> Unit,
     onDuplicate: (Profile) -> Unit,
@@ -1608,10 +1605,8 @@ private fun ProfilesScreen(
                                         profile = p,
                                         entry = proxyEntryFor(p, savedProxies),
                                         active = isProfileActive(p, savedProxies),
-                                        running = runningIds.contains(p.id),
                                         syncing = syncingIds.contains(p.id),
                                         onLaunch = { onLaunch(p) },
-                                        onStop = { onStop(p) },
                                         onEdit = { onEdit(p) },
                                         onDelete = { onDelete(p) },
                                         onDuplicate = { onDuplicate(p) },
@@ -1695,10 +1690,8 @@ private fun ProfileCard(
     profile: Profile,
     entry: ProxyEntry?,
     active: Boolean,
-    running: Boolean,
     syncing: Boolean,
     onLaunch: () -> Unit,
-    onStop: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onDuplicate: () -> Unit,
@@ -1830,19 +1823,7 @@ private fun ProfileCard(
                     .padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (running) {
-                    Button(
-                        onClick = onStop,
-                        colors = ButtonDefaults.buttonColors(containerColor = GoStopRed),
-                        shape = RoundedCornerShape(20.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                        modifier = Modifier.weight(1f).height(32.dp)
-                    ) {
-                        Icon(Icons.Filled.Stop, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Stop", fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
-                    }
-                } else if (syncing) {
+                if (syncing) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -2208,12 +2189,14 @@ private fun AddEditFormScreen(
                         subtitle = "Customize hardware fingerprint",
                         onClick = { extSection = "hardware" }
                     )
-                    MenuRow(
-                        icon = { Icon(Icons.Filled.Fingerprint, null, tint = GoGreen, modifier = Modifier.size(30.dp)) },
-                        title = "Check Fingerprint",
-                        subtitle = "Verify your profile fingerprint",
-                        onClick = { onCheckFingerprint(draft) }
-                    )
+                    if (editing) {
+                        MenuRow(
+                            icon = { Icon(Icons.Filled.Fingerprint, null, tint = GoGreen, modifier = Modifier.size(30.dp)) },
+                            title = "Check Fingerprint",
+                            subtitle = "Verify your profile fingerprint",
+                            onClick = { onCheckFingerprint(draft) }
+                        )
+                    }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     Spacer(Modifier.height(8.dp))
                 }
