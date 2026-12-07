@@ -65,6 +65,17 @@
                     android:src="@drawable/ic_fire_24" />
             </FrameLayout>
 
+            <ImageView
+                android:id="@+id/inputModeNovaIcon"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="@dimen/keyline_3"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="4dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter"
+                app:srcCompat="@drawable/nova_original_icon" />
+
             <com.duckduckgo.duckchat.impl.ui.nativeinput.views.NativeInputLayout
                 android:id="@+id/inputModeWidgetCard"
                 android:layout_width="0dp"
