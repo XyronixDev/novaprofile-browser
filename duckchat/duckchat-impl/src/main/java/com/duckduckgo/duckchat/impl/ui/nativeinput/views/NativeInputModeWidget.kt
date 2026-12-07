@@ -922,18 +922,28 @@ class NativeInputModeWidget @JvmOverloads constructor(
     }
 
     private fun applyVerticalPaddingForFocus() {
-        val expanded = usesExpandedVerticalPadding(
-            state = nativeInputState,
-            isFocused = inputField.hasFocus() || previewEnterFocus,
-        )
-        val verticalPadAttr = if (expanded) {
-            com.duckduckgo.mobile.android.R.dimen.keyline_2
+        // The browser search pill must keep the omnibar card's height, which the field's
+        // minimum height already matches; the usual padding would make the edit pill
+        // taller than the view pill it replaces.
+        val verticalPad = if (isOmnibarSearchPill()) {
+            0
         } else {
-            com.duckduckgo.mobile.android.R.dimen.keyline_1
+            val expanded = usesExpandedVerticalPadding(
+                state = nativeInputState,
+                isFocused = inputField.hasFocus() || previewEnterFocus,
+            )
+            val verticalPadAttr = if (expanded) {
+                com.duckduckgo.mobile.android.R.dimen.keyline_2
+            } else {
+                com.duckduckgo.mobile.android.R.dimen.keyline_1
+            }
+            resources.getDimensionPixelSize(verticalPadAttr)
         }
-        val verticalPad = resources.getDimensionPixelSize(verticalPadAttr)
         setPadding(paddingLeft, verticalPad, paddingRight, verticalPad)
     }
+
+    private fun isOmnibarSearchPill(): Boolean =
+        !isContextualWidget && nativeInputState?.shouldShowCardRowBack(isEditing = isEditWidget) == true
 
     private fun isDuckAiPageContext(): Boolean = nativeInputState?.let {
         it.inputContext == NativeInputState.InputContext.DUCK_AI ||
@@ -1034,6 +1044,17 @@ class NativeInputModeWidget @JvmOverloads constructor(
         inputModeWidgetBack.setBackgroundResource(
             com.duckduckgo.mobile.android.R.drawable.selectable_circular_container_ripple,
         )
+        // In the browser search pill the typed text must start where the omnibar's text
+        // starts, so the field margin cancels the glyph slot's overshoot past the
+        // omnibar's icon slot (the bottom card has no compat padding to cancel).
+        val searchPill = !isContextualWidget && state.shouldShowCardRowBack(isEditing = isEditWidget)
+        inputField.updateLayoutParams<MarginLayoutParams> {
+            marginStart = when {
+                !searchPill -> resources.getDimensionPixelSize(R.dimen.nativeInputFieldStartMargin)
+                state.isBottom -> 0
+                else -> -resources.getDimensionPixelSize(com.duckduckgo.mobile.android.R.dimen.keyline_0)
+            }
+        }
     }
 
     /**
