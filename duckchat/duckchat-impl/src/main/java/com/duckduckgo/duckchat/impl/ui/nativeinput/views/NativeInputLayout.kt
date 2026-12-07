@@ -124,7 +124,10 @@ class NativeInputLayout @JvmOverloads constructor(
             }
             lp.topMargin = targetTopMargin - paddingTop
             lp.marginStart = targetHorizontalMargin - paddingLeft
-            lp.marginEnd = targetHorizontalMargin - paddingRight
+            // The omnibar card's shadow wrapper carries an end margin this card
+            // does not, so the pill ends one keyline earlier there.
+            lp.marginEnd = targetHorizontalMargin - paddingRight +
+                resources.getDimensionPixelSize(CommonR.dimen.keyline_2)
         } else if (isBrowserSearchOnly && state.isBottom) {
             // Bottom search-only omnibar: 16dp leading (paddingStart keyline_2 + this keyline_2) and 16dp
             // trailing (paddingEnd keyline_1 + this) so the field is centred when full-width.
