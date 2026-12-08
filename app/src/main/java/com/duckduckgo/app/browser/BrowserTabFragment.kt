@@ -5177,6 +5177,23 @@ class BrowserTabFragment :
         webView?.reload()
     }
 
+    /** True while this tab has loaded nothing yet (blank new-tab page). */
+    fun isBlankTab(): Boolean = viewModel.url.isNullOrBlank()
+
+    /**
+     * Loads [url] only when this tab is still blank; returns whether it
+     * loaded. Used when a NovaProfile launch returns to this tab: the
+     * profile home page opens without stacking a new tab.
+     */
+    fun loadUrlIfBlank(url: String): Boolean {
+        if (!isBlankTab()) return false
+        if (::nativeInputManager.isInitialized) {
+            nativeInputManager.hideNativeInput(animate = false, isNavigation = true)
+        }
+        viewModel.onUserSubmittedQuery(url)
+        return true
+    }
+
     /**
      * Attempting to save the WebView's state can result in a TransactionTooLargeException being thrown.
      * This will only happen if the bundle size is too large - but the exact size is undefined.
