@@ -681,6 +681,7 @@ open class BrowserActivity : DuckDuckGoActivity() {
         super.onResume()
         appReturnPixelSender.fireIfNeeded(pendingLaunchSource ?: LaunchSourceValues.STANDARD)
         pendingLaunchSource = null
+        consumePendingProfileHomeUrl()
     }
 
     override fun onPause() {
@@ -749,6 +750,10 @@ open class BrowserActivity : DuckDuckGoActivity() {
      * (whoer kept showing Profile 1's US IP after Profile 2's UK proxy
      * was run). Same page, re-fetched through the current profile.
      */
+    // NovaProfile relaunch: profile home page to load if the tab that
+    // comes forward is still blank (set when no tab was current yet).
+    private var pendingProfileHomeUrl: String? = null
+
     private fun reloadCurrentTabIfRequested(intent: Intent?) {
         if (intent?.getBooleanExtra(NovaProfileSession.EXTRA_RELOAD_TAB, false) == true) {
             currentTab?.reloadTab()
@@ -776,6 +781,7 @@ open class BrowserActivity : DuckDuckGoActivity() {
         fragment.inputModeTarget = consumeInputModeTargetForTab(tabId)
         addOrReplaceNewTab(fragment, tabId)
         currentTab = fragment
+        binding.fragmentContainer.post { consumePendingProfileHomeUrl() }
         return fragment
     }
 
@@ -828,6 +834,15 @@ open class BrowserActivity : DuckDuckGoActivity() {
         transaction.show(fragment)
         transaction.commit()
         currentTab = fragment
+        consumePendingProfileHomeUrl()
+    }
+
+    private fun consumePendingProfileHomeUrl() {
+        val homeUrl = pendingProfileHomeUrl ?: return
+        val tab = currentTab ?: return
+        if (tab.view == null) return
+        pendingProfileHomeUrl = null
+        tab.loadUrlIfBlank(homeUrl)
     }
 
     private fun removeTabs(fragments: List<BrowserTabFragment>) {
@@ -966,6 +981,21 @@ open class BrowserActivity : DuckDuckGoActivity() {
         val existingTabId = intent.getStringExtra(OPEN_EXISTING_TAB_ID_EXTRA)
         if (existingTabId != null) {
             openExistingTab(existingTabId)
+            return
+        }
+
+        // NovaProfile relaunch of the same profile: keep the existing
+        // tab instead of opening a new one. Load the profile home page
+        // only when that tab is still blank; a loaded page stays and is
+        // reloaded by reloadCurrentTabIfRequested.
+        val profileHomeUrl = intent.getStringExtra(NovaProfileSession.EXTRA_PROFILE_HOME_URL)
+        if (profileHomeUrl != null) {
+            val tab = currentTab
+            if (tab != null && tab.view != null) {
+                tab.loadUrlIfBlank(profileHomeUrl)
+            } else {
+                pendingProfileHomeUrl = profileHomeUrl
+            }
             return
         }
 
