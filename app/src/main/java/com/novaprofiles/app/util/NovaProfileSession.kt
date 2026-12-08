@@ -27,6 +27,10 @@ object NovaProfileSession {
     // running profile (the tab may hold a page loaded under another
     // profile's proxy — stale IP/country on whoer).
     const val EXTRA_RELOAD_TAB = "novaprofile_reload_tab"
+    // Relaunching the same profile: bring its existing tab forward and
+    // load this home page only if that tab is still blank, instead of
+    // opening a new tab on every Launch tap.
+    const val EXTRA_PROFILE_HOME_URL = "novaprofile_profile_home_url"
 
     private const val PREFS = "novaprofile_session"
     private const val KEY_RUNNING_PROFILE_ID = "running_profile_id"
