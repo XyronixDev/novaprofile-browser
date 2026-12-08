@@ -641,15 +641,23 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
         val clearTabs = NovaProfileSession.lastTabProfileId(ctx) != p.id
         NovaProfileSession.setLastTabProfileId(ctx, p.id)
         if (clearTabs) NovaProfileSession.setTabsClearPending(ctx, true)
-        // Open the profile's home page (Google by default), not a blank
-        // tab — a blank tab focuses the omnibar and pops the keyboard.
+        // A profile switch (tabs cleared) or an explicit query opens
+        // the home page in a fresh tab. Relaunching the same profile
+        // brings its existing tab forward instead of stacking a new
+        // tab on every Launch tap; the browser loads the home page
+        // only when that tab is still blank (a blank tab would
+        // otherwise focus the omnibar and pop the keyboard).
+        val freshTab = clearTabs || query != null
         ctx.startActivity(
             BrowserActivity.intent(
                 ctx,
                 launchSource = AppLauncher,
-                queryExtra = query ?: p.homeUrl
+                queryExtra = if (freshTab) query ?: p.homeUrl else null
             ).apply {
                 putExtra(NovaProfileSession.EXTRA_RELOAD_TAB, true)
+                if (!freshTab) {
+                    putExtra(NovaProfileSession.EXTRA_PROFILE_HOME_URL, p.homeUrl)
+                }
                 addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
             }
         )
@@ -899,8 +907,7 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
                         onCheckProxy = { p -> vm.checkProxy(p, "https://api.ipify.org") },
                         proxyCheckResult = proxyCheck,
                         onClearNotice = { vm.clearNotices() },
-                        proxyStore = proxyStore,
-                        onCheckFingerprint = { labProfile = it }
+                        proxyStore = proxyStore
                     )
                 }
             }
@@ -1623,7 +1630,6 @@ private fun ProfilesScreen(
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(16.dp))
                                             .background(Color(0xFFDFF3EC))
-                                            .clickable { onOpenSettings() }
                                             .padding(horizontal = 14.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -1655,7 +1661,6 @@ private fun ProfilesScreen(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = GoGreyText)
                                     }
                                 }
                                 item { Spacer(Modifier.height(8.dp)) }
@@ -1931,8 +1936,7 @@ private fun AddEditFormScreen(
     onCheckProxy: (Profile) -> Unit,
     proxyCheckResult: String?,
     onClearNotice: () -> Unit,
-    proxyStore: ProxyStore,
-    onCheckFingerprint: (Profile) -> Unit
+    proxyStore: ProxyStore
 ) {
     var error by remember { mutableStateOf<String?>(null) }
     var nameError by remember { mutableStateOf(false) }
@@ -2142,17 +2146,38 @@ private fun AddEditFormScreen(
                     )
                     MenuRow(
                         icon = {
-                            Icon(
-                                if (draft.proxyMode == "NONE") Icons.Filled.Link else Icons.Filled.Storage,
-                                null,
-                                tint = GoGreen,
-                                modifier = Modifier.size(30.dp)
-                            )
+                            if (draft.proxyMode == "NONE") {
+                                Icon(
+                                    Icons.Filled.Link,
+                                    null,
+                                    tint = GoGreen,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            } else {
+                                // The chosen proxy's country flag, so the
+                                // country is visible without opening the picker.
+                                Box(
+                                    modifier = Modifier.size(30.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(countryOf(draft).first, fontSize = 24.sp)
+                                }
+                            }
                         },
                         title = if (draft.proxyMode == "NONE") "Connect Proxy"
                         else "${draft.proxyMode} ${draft.proxyHost}:${draft.proxyPort}",
                         subtitle = if (draft.proxyMode == "NONE") "Tap to select a proxy"
-                        else "Timezone: ${draft.timezone} • ${draft.language}",
+                        else {
+                            val code = countryOf(draft).second
+                            val countryName = if (code.isNotEmpty()) {
+                                Locale("", code).getDisplayCountry(Locale.ENGLISH)
+                            } else ""
+                            if (countryName.isNotEmpty()) {
+                                "$countryName • ${draft.timezone} • ${draft.language}"
+                            } else {
+                                "Timezone: ${draft.timezone} • ${draft.language}"
+                            }
+                        },
                         onClick = onOpenProxyPicker
                     )
                     countryStatus?.let { Text(it, color = GoGreyText, fontSize = 13.sp) }
@@ -2189,14 +2214,6 @@ private fun AddEditFormScreen(
                         subtitle = "Customize hardware fingerprint",
                         onClick = { extSection = "hardware" }
                     )
-                    if (editing) {
-                        MenuRow(
-                            icon = { Icon(Icons.Filled.Fingerprint, null, tint = GoGreen, modifier = Modifier.size(30.dp)) },
-                            title = "Check Fingerprint",
-                            subtitle = "Verify your profile fingerprint",
-                            onClick = { onCheckFingerprint(draft) }
-                        )
-                    }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     Spacer(Modifier.height(8.dp))
                 }
@@ -2425,8 +2442,12 @@ private fun AddProxyBody(
                     }
                 } else {
                     withContext(Dispatchers.Main) {
-                        status = "Imported $added prox${if (added == 1) "y" else "ies"}" +
-                            if (skipped > 0) " ($skipped lines skipped)" else ""
+                        status = if (added == 0) {
+                            "No valid proxy lines in this file — choose a .txt proxy file"
+                        } else {
+                            "Imported $added prox${if (added == 1) "y" else "ies"}" +
+                                if (skipped > 0) " ($skipped lines skipped)" else ""
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -2465,7 +2486,7 @@ private fun AddProxyBody(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(GoMintBg)
-                    .clickable { txtLauncher.launch(arrayOf("text/plain", "*/*")) }
+                    .clickable { txtLauncher.launch(arrayOf("text/plain")) }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
