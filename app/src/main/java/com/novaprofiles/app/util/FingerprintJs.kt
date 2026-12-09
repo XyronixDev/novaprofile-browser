@@ -20,6 +20,30 @@ object FingerprintJs {
     private fun jsString(value: String): String =
         "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
+    /**
+     * The GPU a page will actually read for this profile. The GPU must
+     * belong to the profile OS: a desktop GPU (NVIDIA/Intel/AMD,
+     * Direct3D) reported by an Android profile is flagged as spoofed,
+     * so Android profiles report a stable Android GPU chosen per
+     * profile. Desktop profiles keep their stored GPU.
+     */
+    fun effectiveGpu(profile: Profile): Pair<String, String> {
+        val desktopGpu = listOf("NVIDIA", "Direct3D", "Intel", "Radeon", "GeForce", "AMD")
+            .any { profile.webglRenderer.contains(it, ignoreCase = true) || profile.webglVendor.contains(it, ignoreCase = true) }
+        if (profile.os != "Android" || !desktopGpu) {
+            return profile.webglVendor to profile.webglRenderer
+        }
+        val androidGpus = listOf(
+            "ARM" to "Mali-G715",
+            "Qualcomm" to "Adreno (TM) 730",
+            "ARM" to "Mali-G78",
+            "Qualcomm" to "Adreno (TM) 650",
+            "ARM" to "Mali-G710",
+            "Qualcomm" to "Adreno (TM) 740",
+        )
+        return androidGpus[(profile.id % androidGpus.size).toInt()]
+    }
+
     fun build(profile: Profile): String {
         val sb = StringBuilder()
         sb.append("(function(){\n")
@@ -40,12 +64,37 @@ object FingerprintJs {
         sb.append("def(nav, 'userAgent', ${jsString(ua)});\n")
         // v2.6: platform follows the profile OS (Android/Windows/macOS/Linux).
         sb.append("def(nav, 'platform', ${jsString(Profile.osPlatform(profile.os))});\n")
+        // A real Chrome reports webdriver=false; WebView leaves it
+        // undefined, which automation checks treat as a bot signal.
+        sb.append("def(nav, 'webdriver', false);\n")
+        val touchPoints = if (profile.os == "Android") 5 else 0
+        sb.append("def(nav, 'maxTouchPoints', $touchPoints);\n")
 
         // --- screen overrides ---
         sb.append("def(window.screen, 'width', ${profile.screenWidth});\n")
         sb.append("def(window.screen, 'height', ${profile.screenHeight});\n")
         sb.append("def(window.screen, 'availWidth', ${profile.screenWidth});\n")
         sb.append("def(window.screen, 'availHeight', ${profile.screenHeight});\n")
+
+        // --- window.chrome: WebView does not provide it, and leak-check
+        // sites flag its absence as "no-chrome" browser automation.
+        // Provide the same shape a web page sees in real Chrome:
+        // runtime (no extension id), loadTimes, csi and app states.
+        sb.append(
+            """
+            try {
+                if (!window.chrome) {
+                    var _now = Date.now();
+                    var _chrome = {};
+                    _chrome.runtime = {};
+                    _chrome.loadTimes = function(){ return { requestTime: _now / 1000, startLoadTime: _now / 1000, commitLoadTime: _now / 1000, finishDocumentLoadTime: _now / 1000, finishLoadTime: _now / 1000, firstPaintTime: 0, firstPaintAfterLoadTime: 0, navigationType: 'Other', wasFetchedViaSpdy: true, wasNpnNegotiated: true, npnNegotiatedProtocol: 'h2', wasAlternateProtocolAvailable: false, connectionInfo: 'h2' }; };
+                    _chrome.csi = function(){ return { startE: _now, onloadT: _now, pageT: 0, tran: 15 }; };
+                    _chrome.app = { isInstalled: false, InstallState: { DISABLED: 'disabled', INSTALLED: 'installed', NOT_INSTALLED: 'not_installed' }, RunningState: { CANNOT_RUN: 'cannot_run', READY_TO_RUN: 'ready_to_run', RUNNING: 'running' } };
+                    Object.defineProperty(window, 'chrome', { value: _chrome, writable: true, configurable: true });
+                }
+            } catch (e) {}
+            """.trimIndent()
+        )
 
         // --- Canvas: "real" = no override; "noise" = stable per-profile
         // noise; "block" (v2.6) = reads return blank, like GoLogin's Block.
@@ -62,20 +111,41 @@ object FingerprintJs {
         if (profile.canvasMode == "noise") {
             sb.append(
                 """
-                var seed = ${profile.id + 7919};
-                function rnd(){ seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
-                var origToDataURL = HTMLCanvasElement.prototype.toDataURL;
-                HTMLCanvasElement.prototype.toDataURL = function(){
-                    var ctx = this.getContext('2d');
-                    if (ctx) { try { var img = ctx.getImageData(0, 0, this.width, this.height); for (var i = 0; i < img.data.length; i += 4) { img.data[i] = (img.data[i] + Math.floor(rnd() * 3)) % 256; } ctx.putImageData(img, 0, 0); } catch (e) {} }
-                    return origToDataURL.apply(this, arguments);
-                };
+                var seedBase = ${profile.id + 7919};
+                function noiseAt(px){ var x = (seedBase + px * 2654435761) >>> 0; x = ((x ^ (x >> 13)) * 1274126177) >>> 0; return (x >>> 24) % 3; }
                 var origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
                 CanvasRenderingContext2D.prototype.getImageData = function(x, y, w, h){
                     var d = origGetImageData.apply(this, arguments);
-                    for (var i = 0; i < d.data.length; i += 4) { d.data[i] = (d.data[i] + Math.floor(rnd() * 3)) % 256; }
+                    var cw = this.canvas ? this.canvas.width : w;
+                    for (var r = 0; r < h; r++) {
+                        for (var c = 0; c < w; c++) {
+                            var i = (r * w + c) * 4;
+                            d.data[i] = (d.data[i] + noiseAt((y + r) * cw + (x + c))) & 255;
+                        }
+                    }
                     return d;
                 };
+                function noisedCopy(src){
+                    var tmp = document.createElement('canvas');
+                    tmp.width = src.width; tmp.height = src.height;
+                    var tctx = tmp.getContext('2d');
+                    tctx.drawImage(src, 0, 0);
+                    var img = tctx.getImageData(0, 0, tmp.width, tmp.height);
+                    tctx.putImageData(img, 0, 0);
+                    return tmp;
+                }
+                var origToDataURL = HTMLCanvasElement.prototype.toDataURL;
+                HTMLCanvasElement.prototype.toDataURL = function(){
+                    try { return origToDataURL.apply(noisedCopy(this), arguments); }
+                    catch (e) { return origToDataURL.apply(this, arguments); }
+                };
+                var origToBlob = HTMLCanvasElement.prototype.toBlob;
+                if (origToBlob) {
+                    HTMLCanvasElement.prototype.toBlob = function(){
+                        try { return origToBlob.apply(noisedCopy(this), arguments); }
+                        catch (e) { return origToBlob.apply(this, arguments); }
+                    };
+                }
                 """.trimIndent()
             )
         }
@@ -83,18 +153,19 @@ object FingerprintJs {
         // --- WebGL vendor / renderer (v2.6: only when MASKED; REAL
         // reports the device's own GPU, like GoLogin's Real) ---
         if (profile.webglMode == "MASKED") {
+            val (gpuVendor, gpuRenderer) = effectiveGpu(profile)
             sb.append(
                 """
                 var origGetParameter = WebGLRenderingContext.prototype.getParameter;
                 WebGLRenderingContext.prototype.getParameter = function(p){
-                    if (p === 0x9245) return ${jsString(profile.webglVendor)};
-                    if (p === 0x9246) return ${jsString(profile.webglRenderer)};
+                    if (p === 0x9245) return ${jsString(gpuVendor)};
+                    if (p === 0x9246) return ${jsString(gpuRenderer)};
                     return origGetParameter.apply(this, arguments);
                 };
                 var origGetParameter2 = WebGL2RenderingContext.prototype.getParameter;
                 WebGL2RenderingContext.prototype.getParameter = function(p){
-                    if (p === 0x9245) return ${jsString(profile.webglVendor)};
-                    if (p === 0x9246) return ${jsString(profile.webglRenderer)};
+                    if (p === 0x9245) return ${jsString(gpuVendor)};
+                    if (p === 0x9246) return ${jsString(gpuRenderer)};
                     return origGetParameter2.apply(this, arguments);
                 };
                 """.trimIndent()
@@ -106,10 +177,13 @@ object FingerprintJs {
             sb.append(
                 """
                 try {
+                    var _audioOrig = new WeakMap();
                     var origGetChannelData = AudioBuffer.prototype.getChannelData;
                     AudioBuffer.prototype.getChannelData = function(){
                         var d = origGetChannelData.apply(this, arguments);
-                        for (var i = 0; i < d.length; i += 97) { d[i] = d[i] + 0.000001; }
+                        var orig = _audioOrig.get(d);
+                        if (!orig) { orig = new Float32Array(d); _audioOrig.set(d, orig); }
+                        for (var i = 0; i < d.length; i += 97) { d[i] = orig[i] + 0.000001; }
                         return d;
                     };
                 } catch (e) {}
