@@ -28,8 +28,8 @@ data class Profile(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val geoAccuracy: Int = 100,
-    val screenWidth: Int = 1080,
-    val screenHeight: Int = 2400,
+    val screenWidth: Int = 412,
+    val screenHeight: Int = 915,
     val deviceMemory: Int = 8,
     val hardwareConcurrency: Int = 8,
 
@@ -49,8 +49,8 @@ data class Profile(
 
     // Fingerprint (JS-level overrides, see util/FingerprintJs.kt)
     val canvasMode: String = "noise",
-    val webglVendor: String = "Google Inc. (NVIDIA)",
-    val webglRenderer: String = "ANGLE (NVIDIA, NVIDIA GeForce GTX 1060 Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    val webglVendor: String = "ARM",
+    val webglRenderer: String = "Mali-G715",
     val webrtcMode: String = "disable",
     val fontsMasking: Boolean = true,
     val doNotTrack: Boolean = true,
@@ -61,7 +61,7 @@ data class Profile(
     val timezoneMode: String = "IP",
     val geoMode: String = "IP",
     val languagesMode: String = "IP",
-    val fontsList: String = "Arial,Courier,Georgia,Helvetica,Monaco,Palatino,Tahoma,Times,Times New Roman,Verdana",
+    val fontsList: String = "Roboto,Noto Sans,Noto Serif,Droid Sans,Droid Serif",
     val webglMode: String = "MASKED",
     val audioMode: String = "MASKED",
     val mediaMasked: Boolean = true,
@@ -191,8 +191,7 @@ data class Profile(
                 "ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)"
             "Linux" -> "Google Inc. (Intel)" to
                 "ANGLE (Intel, Mesa Intel(R) UHD Graphics 620 (KBL GT2), OpenGL 4.6)"
-            else -> "Google Inc. (ARM)" to
-                "ANGLE (ARM, Mali-G57 MC2, OpenGL ES 3.2)"
+            else -> "ARM" to "Mali-G715"
         }
 
         val RESOLUTIONS = listOf(
