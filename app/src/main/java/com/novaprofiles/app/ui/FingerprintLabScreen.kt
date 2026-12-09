@@ -237,21 +237,35 @@ fun FingerprintLabScreen(
             ),
             LabRow(
                 "Canvas",
-                if (r.canvasNoisy) "hash changes every read (${r.canvasHash1})" else "stable hash ${r.canvasHash1}",
-                if (r.canvasNoisy) "Spoofed" else "Exposed",
-                r.canvasNoisy
+                when {
+                    r.canvasNoisy -> "hash changes every read (${r.canvasHash1})"
+                    profile.canvasMode == "block" -> "reads blocked"
+                    profile.canvasMode == "noise" -> "stable spoofed hash ${r.canvasHash1}"
+                    else -> "stable hash ${r.canvasHash1}"
+                },
+                when {
+                    r.canvasNoisy -> "Unstable"
+                    profile.canvasMode == "block" -> "Blocked"
+                    profile.canvasMode == "noise" -> "Spoofed"
+                    else -> "Exposed"
+                },
+                when {
+                    r.canvasNoisy -> false
+                    profile.canvasMode == "block" || profile.canvasMode == "noise" -> true
+                    else -> false
+                }
             ),
             LabRow(
                 "WebGL vendor",
                 r.webglVendor.ifBlank { "(empty)" },
-                if (r.webglVendor == profile.webglVendor) "As set" else "Differs",
-                if (r.webglVendor == profile.webglVendor) null else false
+                if (r.webglVendor == FingerprintJs.effectiveGpu(profile).first) "As set" else "Differs",
+                if (r.webglVendor == FingerprintJs.effectiveGpu(profile).first) null else false
             ),
             LabRow(
                 "WebGL renderer",
                 r.webglRenderer.ifBlank { "(empty)" },
-                if (r.webglRenderer == profile.webglRenderer) "As set" else "Differs",
-                if (r.webglRenderer == profile.webglRenderer) null else false
+                if (r.webglRenderer == FingerprintJs.effectiveGpu(profile).second) "As set" else "Differs",
+                if (r.webglRenderer == FingerprintJs.effectiveGpu(profile).second) null else false
             ),
             LabRow(
                 "WebRTC local IP",
