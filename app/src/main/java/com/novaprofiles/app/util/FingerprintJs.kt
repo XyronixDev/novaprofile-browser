@@ -17,6 +17,35 @@ import com.novaprofiles.app.data.Profile
  */
 object FingerprintJs {
 
+    /** Physical display facts of the device running the WebView. */
+    data class DisplayInfo(val physicalWidthPx: Int, val density: Float)
+
+    fun displayInfo(context: android.content.Context): DisplayInfo {
+        val m = context.resources.displayMetrics
+        return DisplayInfo(m.widthPixels, m.density)
+    }
+
+    /**
+     * The screen size a page will read, in CSS pixels. Stored values
+     * above 480 wide are physical pixels from older defaults; convert
+     * them with the device density so screen, window and pixel ratio
+     * agree with each other.
+     */
+    fun effectiveScreen(profile: Profile, display: DisplayInfo): Pair<Int, Int> {
+        if (profile.screenWidth <= 480) return profile.screenWidth to profile.screenHeight
+        val d = if (display.density > 0f) display.density else 1f
+        return kotlin.math.round(profile.screenWidth / d).toInt() to
+            kotlin.math.round(profile.screenHeight / d).toInt()
+    }
+
+    /** devicePixelRatio that makes screen x ratio = physical width. */
+    fun effectiveDpr(profile: Profile, display: DisplayInfo): String {
+        val w = effectiveScreen(profile, display).first
+        if (w <= 0 || display.physicalWidthPx <= 0) return "1"
+        val dpr = display.physicalWidthPx.toDouble() / w
+        return String.format(java.util.Locale.US, "%.3f", dpr).trimEnd('0').trimEnd('.')
+    }
+
     private fun jsString(value: String): String =
         "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
@@ -44,7 +73,7 @@ object FingerprintJs {
         return androidGpus[(profile.id % androidGpus.size).toInt()]
     }
 
-    fun build(profile: Profile): String {
+    fun build(profile: Profile, display: DisplayInfo): String {
         val sb = StringBuilder()
         sb.append("(function(){\n")
         sb.append("try{\n")
@@ -52,6 +81,22 @@ object FingerprintJs {
         // --- navigator overrides ---
         sb.append("var nav = window.navigator;\n")
         sb.append("function def(obj, prop, val){ try{ Object.defineProperty(obj, prop, { get: function(){ return val; }, configurable: true }); }catch(e){} }\n")
+        // Patched functions must still report as native code when a
+        // page inspects them; leak-check sites test exactly that.
+        sb.append(
+            """
+            var _patched = [];
+            function _mark(fn, name){ try { _patched.push([fn, name]); } catch (e) {} return fn; }
+            var _origFnToString = Function.prototype.toString;
+            Function.prototype.toString = function(){
+                for (var i = 0; i < _patched.length; i++) {
+                    if (this === _patched[i][0]) return 'function ' + _patched[i][1] + '() { [native code] }';
+                }
+                return _origFnToString.apply(this, arguments);
+            };
+            _mark(Function.prototype.toString, 'toString');
+            """.trimIndent()
+        )
         sb.append("def(nav, 'hardwareConcurrency', ${profile.hardwareConcurrency});\n")
         sb.append("def(nav, 'deviceMemory', ${profile.deviceMemory});\n")
         sb.append("def(nav, 'languages', [${jsString(profile.language)}]);\n")
@@ -70,11 +115,14 @@ object FingerprintJs {
         val touchPoints = if (profile.os == "Android") 5 else 0
         sb.append("def(nav, 'maxTouchPoints', $touchPoints);\n")
 
-        // --- screen overrides ---
-        sb.append("def(window.screen, 'width', ${profile.screenWidth});\n")
-        sb.append("def(window.screen, 'height', ${profile.screenHeight});\n")
-        sb.append("def(window.screen, 'availWidth', ${profile.screenWidth});\n")
-        sb.append("def(window.screen, 'availHeight', ${profile.screenHeight});\n")
+        // --- screen overrides: CSS-pixel size plus a pixel ratio
+        // that multiplies back to the physical panel width ---
+        val (effScreenW, effScreenH) = effectiveScreen(profile, display)
+        sb.append("def(window.screen, 'width', $effScreenW);\n")
+        sb.append("def(window.screen, 'height', $effScreenH);\n")
+        sb.append("def(window.screen, 'availWidth', $effScreenW);\n")
+        sb.append("def(window.screen, 'availHeight', $effScreenH);\n")
+        sb.append("def(window, 'devicePixelRatio', ${effectiveDpr(profile, display)});\n")
 
         // --- window.chrome: WebView does not provide it, and leak-check
         // sites flag its absence as "no-chrome" browser automation.
@@ -112,19 +160,31 @@ object FingerprintJs {
             sb.append(
                 """
                 var seedBase = ${profile.id + 7919};
-                function noiseAt(px){ var x = (seedBase + px * 2654435761) >>> 0; x = ((x ^ (x >> 13)) * 1274126177) >>> 0; return (x >>> 24) % 3; }
-                var origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
-                CanvasRenderingContext2D.prototype.getImageData = function(x, y, w, h){
-                    var d = origGetImageData.apply(this, arguments);
-                    var cw = this.canvas ? this.canvas.width : w;
+                function bitAt(px, ch){ var x = (seedBase + px * 2654435761 + ch * 40503) >>> 0; x = ((x ^ (x >> 13)) * 1274126177) >>> 0; return (x >>> 24) & 1; }
+                function noiseData(d, w, h, cw, ox, oy){
+                    var src = new Uint8ClampedArray(d.data);
                     for (var r = 0; r < h; r++) {
                         for (var c = 0; c < w; c++) {
                             var i = (r * w + c) * 4;
-                            d.data[i] = (d.data[i] + noiseAt((y + r) * cw + (x + c))) & 255;
+                            var edge = false;
+                            if (c > 0 && (Math.abs(src[i-4]-src[i])>1 || Math.abs(src[i-3]-src[i+1])>1 || Math.abs(src[i-2]-src[i+2])>1)) edge = true;
+                            if (!edge && c < w - 1 && (Math.abs(src[i+4]-src[i])>1 || Math.abs(src[i+5]-src[i+1])>1 || Math.abs(src[i+6]-src[i+2])>1)) edge = true;
+                            if (!edge && r > 0 && (Math.abs(src[i-w*4]-src[i])>1 || Math.abs(src[i-w*4+1]-src[i+1])>1 || Math.abs(src[i-w*4+2]-src[i+2])>1)) edge = true;
+                            if (!edge && r < h - 1 && (Math.abs(src[i+w*4]-src[i])>1 || Math.abs(src[i+w*4+1]-src[i+1])>1 || Math.abs(src[i+w*4+2]-src[i+2])>1)) edge = true;
+                            if (!edge) continue;
+                            var px = (oy + r) * cw + (ox + c);
+                            for (var ch = 0; ch < 3; ch++) {
+                                d.data[i + ch] = (d.data[i + ch] & 254) | bitAt(px, ch);
+                            }
                         }
                     }
+                }
+                var origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
+                CanvasRenderingContext2D.prototype.getImageData = _mark(function(x, y, w, h){
+                    var d = origGetImageData.apply(this, arguments);
+                    noiseData(d, w, h, this.canvas ? this.canvas.width : w, x, y);
                     return d;
-                };
+                }, 'getImageData');
                 function noisedCopy(src){
                     var tmp = document.createElement('canvas');
                     tmp.width = src.width; tmp.height = src.height;
@@ -135,17 +195,40 @@ object FingerprintJs {
                     return tmp;
                 }
                 var origToDataURL = HTMLCanvasElement.prototype.toDataURL;
-                HTMLCanvasElement.prototype.toDataURL = function(){
+                HTMLCanvasElement.prototype.toDataURL = _mark(function(){
                     try { return origToDataURL.apply(noisedCopy(this), arguments); }
                     catch (e) { return origToDataURL.apply(this, arguments); }
-                };
+                }, 'toDataURL');
                 var origToBlob = HTMLCanvasElement.prototype.toBlob;
                 if (origToBlob) {
-                    HTMLCanvasElement.prototype.toBlob = function(){
+                    HTMLCanvasElement.prototype.toBlob = _mark(function(callback){
                         try { return origToBlob.apply(noisedCopy(this), arguments); }
                         catch (e) { return origToBlob.apply(this, arguments); }
-                    };
+                    }, 'toBlob');
                 }
+                try {
+                    if (typeof OffscreenCanvasRenderingContext2D !== 'undefined') {
+                        var origOffGetImageData = OffscreenCanvasRenderingContext2D.prototype.getImageData;
+                        OffscreenCanvasRenderingContext2D.prototype.getImageData = _mark(function(x, y, w, h){
+                            var d = origOffGetImageData.apply(this, arguments);
+                            noiseData(d, w, h, this.canvas ? this.canvas.width : w, x, y);
+                            return d;
+                        }, 'getImageData');
+                    }
+                    if (typeof OffscreenCanvas !== 'undefined' && OffscreenCanvas.prototype.convertToBlob) {
+                        var origConvertToBlob = OffscreenCanvas.prototype.convertToBlob;
+                        OffscreenCanvas.prototype.convertToBlob = _mark(function(){
+                            try {
+                                var tmp = new OffscreenCanvas(this.width, this.height);
+                                var tctx = tmp.getContext('2d');
+                                tctx.drawImage(this, 0, 0);
+                                var img = tctx.getImageData(0, 0, tmp.width, tmp.height);
+                                tctx.putImageData(img, 0, 0);
+                                return origConvertToBlob.apply(tmp, arguments);
+                            } catch (e) { return origConvertToBlob.apply(this, arguments); }
+                        }, 'convertToBlob');
+                    }
+                } catch (e) {}
                 """.trimIndent()
             )
         }
@@ -157,17 +240,17 @@ object FingerprintJs {
             sb.append(
                 """
                 var origGetParameter = WebGLRenderingContext.prototype.getParameter;
-                WebGLRenderingContext.prototype.getParameter = function(p){
+                WebGLRenderingContext.prototype.getParameter = _mark(function(p){
                     if (p === 0x9245) return ${jsString(gpuVendor)};
                     if (p === 0x9246) return ${jsString(gpuRenderer)};
                     return origGetParameter.apply(this, arguments);
-                };
+                }, 'getParameter');
                 var origGetParameter2 = WebGL2RenderingContext.prototype.getParameter;
-                WebGL2RenderingContext.prototype.getParameter = function(p){
+                WebGL2RenderingContext.prototype.getParameter = _mark(function(p){
                     if (p === 0x9245) return ${jsString(gpuVendor)};
                     if (p === 0x9246) return ${jsString(gpuRenderer)};
                     return origGetParameter2.apply(this, arguments);
-                };
+                }, 'getParameter');
                 """.trimIndent()
             )
         }
@@ -179,13 +262,13 @@ object FingerprintJs {
                 try {
                     var _audioOrig = new WeakMap();
                     var origGetChannelData = AudioBuffer.prototype.getChannelData;
-                    AudioBuffer.prototype.getChannelData = function(){
+                    AudioBuffer.prototype.getChannelData = _mark(function(channel){
                         var d = origGetChannelData.apply(this, arguments);
                         var orig = _audioOrig.get(d);
                         if (!orig) { orig = new Float32Array(d); _audioOrig.set(d, orig); }
                         for (var i = 0; i < d.length; i += 97) { d[i] = orig[i] + 0.000001; }
                         return d;
-                    };
+                    }, 'getChannelData');
                 } catch (e) {}
                 """.trimIndent()
             )
