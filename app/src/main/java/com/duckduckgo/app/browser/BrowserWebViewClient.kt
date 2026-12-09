@@ -654,7 +654,7 @@ class BrowserWebViewClient @Inject constructor(
         // NovaProfile: per-profile fingerprint overrides (JS-level) on
         // every page load, from the profile the home screen set running.
         NovaProfileSession.currentProfile()?.let { profile ->
-            webView.evaluateJavascript(FingerprintJs.build(profile), null)
+            webView.evaluateJavascript(FingerprintJs.build(profile, FingerprintJs.displayInfo(webView.context)), null)
         }
         if (NovaAdBlocker.isEnabled(webView.context)) {
             webView.evaluateJavascript(NovaAdBlocker.cosmeticJs(), null)
@@ -821,7 +821,7 @@ class BrowserWebViewClient @Inject constructor(
         // NovaProfile: re-apply the fingerprint overrides on page finish
         // (same as onPageStarted — some pages reset overrides on load).
         NovaProfileSession.currentProfile()?.let { profile ->
-            webView.evaluateJavascript(FingerprintJs.build(profile), null)
+            webView.evaluateJavascript(FingerprintJs.build(profile, FingerprintJs.displayInfo(webView.context)), null)
         }
         if (NovaAdBlocker.isEnabled(webView.context)) {
             webView.evaluateJavascript(NovaAdBlocker.cosmeticJs(), null)
