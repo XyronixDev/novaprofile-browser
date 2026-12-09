@@ -48,11 +48,19 @@ object ClientHints {
                 else -> brand
             }
         }
+        // Model and platform version must name the device the UA
+        // claims, not the real phone: a checker comparing the UA
+        // header with the hints sees the mismatch at once.
+        val androidVersion = Regex("""Android (\d+(?:\.\d+)?)""").find(userAgent)?.groupValues?.get(1)
+        val uaModel = Regex("""Android [^;]+; ([^)]+)\)""").find(userAgent)?.groupValues?.get(1)
+            ?.substringBefore(" Build/")?.trim()
         val aligned = UserAgentMetadata.Builder()
             .setPlatform(metadata.platform)
-            .setPlatformVersion(metadata.platformVersion)
+            .setPlatformVersion(
+                if (androidVersion != null) "$androidVersion.0.0" else metadata.platformVersion
+            )
             .setFullVersion(full)
-            .setModel(metadata.model)
+            .setModel(uaModel ?: metadata.model)
             .setBitness(metadata.bitness)
             .setArchitecture(metadata.architecture)
             .setWow64(metadata.isWow64)
