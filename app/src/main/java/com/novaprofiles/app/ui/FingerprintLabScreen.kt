@@ -120,9 +120,10 @@ fun FingerprintLabScreen(
     var webView by remember { mutableStateOf<WebView?>(null) }
 
     val realUa = remember { android.webkit.WebSettings.getDefaultUserAgent(context) }
+    val displayInfo = remember { FingerprintJs.displayInfo(context) }
     val realScreen = remember {
         val m = context.resources.displayMetrics
-        "${m.widthPixels}x${m.heightPixels}"
+        "${kotlin.math.round(m.widthPixels / m.density).toInt()}x${kotlin.math.round(m.heightPixels / m.density).toInt()}"
     }
     val realTz = remember { java.util.TimeZone.getDefault().id }
     val realLang = remember { java.util.Locale.getDefault().toLanguageTag() }
@@ -131,7 +132,7 @@ fun FingerprintLabScreen(
         val wv = webView ?: return
         running = true
         result = null
-        wv.evaluateJavascript(FingerprintJs.build(profile)) {
+        wv.evaluateJavascript(FingerprintJs.build(profile, displayInfo)) {
             wv.evaluateJavascript(FingerprintLab.script(), null)
         }
     }
@@ -153,7 +154,7 @@ fun FingerprintLabScreen(
         val expectedTzOffsetMin = if (profile.timezone == "Auto") realTzOffsetMin else tzOffsetMin(profile.timezone)
         val expectedGmt = gmtString(expectedTzOffsetMin)
         val realGmt = gmtString(realTzOffsetMin)
-        val expectedScreen = "${profile.screenWidth}x${profile.screenHeight}"
+        val expectedScreen = FingerprintJs.effectiveScreen(profile, displayInfo).let { "${it.first}x${it.second}" }
         listOf(
             LabRow(
                 "User-Agent",
