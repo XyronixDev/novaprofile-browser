@@ -35,7 +35,16 @@ object FingerprintLab {
         val webglRenderer: String = "",
         val webrtcLeak: String = "", // "none" or the leaked local IP
         val touchPoints: String = "",
-        val scriptStatus: String = ""
+        val scriptStatus: String = "",
+        val vendor: String = "",
+        val battery: String = "",
+        val connection: String = "",
+        val voices: String = "",
+        val storageQuota: String = "",
+        val webgpu: String = "",
+        val workerInfo: String = "",
+        val protoCheck: String = "",
+        val gradientHash: String = ""
     ) {
         val canvasNoisy: Boolean get() = canvasHash1.isNotBlank() && canvasHash1 != canvasHash2
     }
@@ -95,6 +104,36 @@ object FingerprintLab {
               } catch (e) { resolve('blocked'); }
             });
           }
+          function gradientHash() {
+            try {
+              var c = document.createElement('canvas');
+              c.width = 200; c.height = 50;
+              var x = c.getContext('2d');
+              var g = x.createLinearGradient(0, 0, 200, 50);
+              g.addColorStop(0, '#123456'); g.addColorStop(0.5, '#789abc'); g.addColorStop(1, '#fedcba');
+              x.fillStyle = g; x.fillRect(0, 0, 200, 50);
+              return hash(c.toDataURL());
+            } catch (e) { return 'error'; }
+          }
+          function protoCheck() {
+            try {
+              var d = Object.getOwnPropertyDescriptor(Navigator.prototype, 'hardwareConcurrency');
+              if (!d || !d.get) return 'no-getter';
+              return String(d.get.call(navigator));
+            } catch (e) { return 'error'; }
+          }
+          function workerInfo() {
+            return new Promise(function(resolve) {
+              try {
+                var code = "postMessage(navigator.hardwareConcurrency + '|' + navigator.language + '|' + new Date().getTimezoneOffset());";
+                var w = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+                var done = false;
+                w.onmessage = function(e) { if (!done) { done = true; try { w.terminate(); } catch (x) {} resolve(String(e.data)); } };
+                w.onerror = function() { if (!done) { done = true; resolve('error'); } };
+                setTimeout(function() { if (!done) { done = true; resolve('timeout'); } }, 3000);
+              } catch (e) { resolve('error'); }
+            });
+          }
           var gl = webglInfo();
           var base = {
             userAgent: navigator.userAgent || '',
@@ -112,10 +151,28 @@ object FingerprintLab {
             webglVendor: gl.vendor,
             webglRenderer: gl.renderer,
             touchPoints: String(navigator.maxTouchPoints || 0),
-            scriptStatus: (window.__novaFp || 'missing') + (window.__novaFpErr ? ' err:' + window.__novaFpErr : '')
+            scriptStatus: (window.__novaFp || 'missing') + (window.__novaFpErr ? ' err:' + window.__novaFpErr : ''),
+            vendor: navigator.vendor || '',
+            connection: (navigator.connection ? (navigator.connection.effectiveType + ' ' + navigator.connection.downlink + 'Mbps ' + navigator.connection.rtt + 'ms') : 'none'),
+            voices: (window.speechSynthesis ? String(speechSynthesis.getVoices().length) : 'none'),
+            webgpu: (navigator.gpu ? 'exposed' : 'hidden'),
+            protoCheck: protoCheck(),
+            gradientHash: gradientHash()
           };
-          iceLeak().then(function(leak) {
-            base.webrtcLeak = leak;
+          var pending = [];
+          if (navigator.getBattery) {
+            pending.push(navigator.getBattery().then(function(b) {
+              base.battery = Math.round(b.level * 100) + '% ' + (b.charging ? 'charging' : 'discharging');
+            }).catch(function() { base.battery = 'error'; }));
+          } else { base.battery = 'none'; }
+          if (navigator.storage && navigator.storage.estimate) {
+            pending.push(navigator.storage.estimate().then(function(s) {
+              base.storageQuota = Math.round((s.quota || 0) / 1048576) + ' MB';
+            }).catch(function() { base.storageQuota = 'error'; }));
+          } else { base.storageQuota = 'none'; }
+          pending.push(workerInfo().then(function(info) { base.workerInfo = info; }));
+          pending.push(iceLeak().then(function(leak) { base.webrtcLeak = leak; }));
+          Promise.all(pending).then(function() {
             try { window.NovaLab.postResult(JSON.stringify(base)); }
             catch (e) { window.NovaLab.postResult('{"error":"' + e.message + '"}'); }
           });
@@ -142,7 +199,16 @@ object FingerprintLab {
                 webglRenderer = o.optString("webglRenderer"),
                 webrtcLeak = o.optString("webrtcLeak"),
                 touchPoints = o.optString("touchPoints"),
-                scriptStatus = o.optString("scriptStatus")
+                scriptStatus = o.optString("scriptStatus"),
+                vendor = o.optString("vendor"),
+                battery = o.optString("battery"),
+                connection = o.optString("connection"),
+                voices = o.optString("voices"),
+                storageQuota = o.optString("storageQuota"),
+                webgpu = o.optString("webgpu"),
+                workerInfo = o.optString("workerInfo"),
+                protoCheck = o.optString("protoCheck"),
+                gradientHash = o.optString("gradientHash")
             )
         } catch (e: Exception) {
             LabResult()
