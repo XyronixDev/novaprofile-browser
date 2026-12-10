@@ -34,7 +34,8 @@ object FingerprintLab {
         val webglVendor: String = "",
         val webglRenderer: String = "",
         val webrtcLeak: String = "", // "none" or the leaked local IP
-        val touchPoints: String = ""
+        val touchPoints: String = "",
+        val scriptStatus: String = ""
     ) {
         val canvasNoisy: Boolean get() = canvasHash1.isNotBlank() && canvasHash1 != canvasHash2
     }
@@ -110,7 +111,8 @@ object FingerprintLab {
             canvasHash2: canvasHash(),
             webglVendor: gl.vendor,
             webglRenderer: gl.renderer,
-            touchPoints: String(navigator.maxTouchPoints || 0)
+            touchPoints: String(navigator.maxTouchPoints || 0),
+            scriptStatus: (window.__novaFp || 'missing') + (window.__novaFpErr ? ' err:' + window.__novaFpErr : '')
           };
           iceLeak().then(function(leak) {
             base.webrtcLeak = leak;
@@ -139,7 +141,8 @@ object FingerprintLab {
                 webglVendor = o.optString("webglVendor"),
                 webglRenderer = o.optString("webglRenderer"),
                 webrtcLeak = o.optString("webrtcLeak"),
-                touchPoints = o.optString("touchPoints")
+                touchPoints = o.optString("touchPoints"),
+                scriptStatus = o.optString("scriptStatus")
             )
         } catch (e: Exception) {
             LabResult()
