@@ -92,28 +92,6 @@
                             android:layout_height="match_parent"
                             android:layout_gravity="center">
 
-                            <ProgressBar
-                                android:id="@+id/pageLoadingIndicator"
-                                style="@style/Widget.AppCompat.ProgressBar.Horizontal"
-                                android:layout_width="match_parent"
-                                android:layout_height="2dp"
-                                android:progressDrawable="@drawable/loading_progress"
-                                android:visibility="invisible"
-                                app:layout_constraintBottom_toBottomOf="parent"
-                                app:layout_constraintEnd_toEndOf="parent"
-                                app:layout_constraintStart_toStartOf="parent"
-                                tools:progress="50"
-                                tools:visibility="visible" />
-
-                            <com.duckduckgo.app.browser.progressbar.PageLoadProgressBar
-                                android:id="@+id/pageLoadProgressBar"
-                                android:layout_width="match_parent"
-                                android:layout_height="2dp"
-                                android:visibility="invisible"
-                                app:layout_constraintBottom_toBottomOf="parent"
-                                app:layout_constraintEnd_toEndOf="parent"
-                                app:layout_constraintStart_toStartOf="parent" />
-
                             <com.airbnb.lottie.LottieAnimationView
                                 android:id="@+id/shieldIcon"
                                 android:layout_width="wrap_content"
@@ -611,6 +589,25 @@
             </LinearLayout>
 
         </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <!-- NovaProfile: the page-load progress sits below the
+          toolbar's bottom edge, full width, instead of inside
+          the address pill. -->
+        <ProgressBar
+            android:id="@+id/pageLoadingIndicator"
+            style="@style/Widget.AppCompat.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:progressDrawable="@drawable/loading_progress"
+            android:visibility="invisible"
+            tools:progress="50"
+            tools:visibility="visible" />
+
+        <com.duckduckgo.app.browser.progressbar.PageLoadProgressBar
+            android:id="@+id/pageLoadProgressBar"
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:visibility="invisible" />
 
     </LinearLayout>
 </merge>
