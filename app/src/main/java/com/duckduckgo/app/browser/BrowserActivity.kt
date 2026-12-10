@@ -432,6 +432,33 @@ open class BrowserActivity : DuckDuckGoActivity() {
         instanceStateBundles = CombinedInstanceState(originalInstanceState = savedInstanceState, newInstanceState = newInstanceState)
         pendingModeSwitch = newInstanceState?.getBundle(KEY_PENDING_MODE_SWITCH)?.toPendingModeSwitch()
 
+        // NovaProfile: after a process restart Android may restore
+        // this activity and its tabs without the home screen running
+        // a profile first. Restore the running profile (data dir,
+        // session, proxy) before any tab loads a page, or restored
+        // tabs run unproxied and unfingerprinted and leak the real
+        // IP, timezone and WebRTC candidates.
+        if (NovaProfileSession.currentProfile() == null) {
+            NovaProfileSession.runningProfileId(this)?.let { id ->
+                try {
+                    NovaProfileSession.setSuffixEarly(this, id)
+                    val restored = kotlinx.coroutines.runBlocking {
+                        com.novaprofiles.app.data.AppDatabase.getInstance(applicationContext)
+                            .profileDao().getById(id)
+                    }
+                    if (restored != null) {
+                        NovaProfileSession.setRunningProfile(this, restored)
+                        ProxyHelper.apply(
+                            restored,
+                            androidx.core.content.ContextCompat.getMainExecutor(this),
+                        ) {}
+                    }
+                } catch (e: Exception) {
+                    logcat(ERROR) { "NovaProfile session restore failed: ${e.message}" }
+                }
+            }
+        }
+
         super.onCreate(savedInstanceState = newInstanceState, injectDependencies = false)
 
         if (modeChangedSinceSave) {
