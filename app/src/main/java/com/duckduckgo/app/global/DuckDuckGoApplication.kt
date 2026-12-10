@@ -16,7 +16,11 @@
 
 package com.duckduckgo.app.global
 
+import android.app.Activity
+import android.app.Application.ActivityLifecycleCallbacks
+import android.content.pm.ActivityInfo
 import android.os.Build
+import android.os.Bundle
 import android.os.StrictMode
 import android.os.StrictMode.ThreadPolicy
 import androidx.lifecycle.ProcessLifecycleOwner
