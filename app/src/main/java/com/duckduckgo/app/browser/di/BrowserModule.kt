@@ -180,6 +180,7 @@ class BrowserModule {
 
     @Provides
     fun webViewRequestInterceptor(
+        context: Context,
         resourceSurrogates: ResourceSurrogates,
         trackerDetector: TrackerDetector,
         httpsUpgrader: HttpsUpgrader,
@@ -202,6 +203,7 @@ class BrowserModule {
         webTrackersBlockedHistory: WebTrackersBlockedHistory,
     ): RequestInterceptor =
         WebViewRequestInterceptor(
+            context,
             resourceSurrogates,
             trackerDetector,
             httpsUpgrader,
