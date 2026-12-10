@@ -295,6 +295,60 @@ fun FingerprintLabScreen(
             LabRow("Platform", r.platform.ifBlank { "(empty)" }, "Info", null),
             LabRow("Touch points", r.touchPoints.ifBlank { "(empty)" }, "Info", null),
             LabRow(
+                "Vendor",
+                r.vendor.ifBlank { "(empty)" },
+                if (r.vendor == "Google Inc.") "Spoofed" else "Exposed",
+                r.vendor == "Google Inc."
+            ),
+            LabRow(
+                "Prototype getter (cores)",
+                r.protoCheck.ifBlank { "(empty)" },
+                if (r.protoCheck == profile.hardwareConcurrency.toString()) "Spoofed" else "Exposed",
+                r.protoCheck == profile.hardwareConcurrency.toString()
+            ),
+            LabRow(
+                "Worker (cores|lang|tz)",
+                r.workerInfo.ifBlank { "(empty)" },
+                if (r.workerInfo.startsWith(profile.hardwareConcurrency.toString() + "|")) "Spoofed" else "Exposed",
+                r.workerInfo.startsWith(profile.hardwareConcurrency.toString() + "|")
+            ),
+            LabRow(
+                "Battery",
+                r.battery.ifBlank { "(empty)" },
+                if (r.battery == "none" || r.battery == "error") "Info" else "Spoofed",
+                if (r.battery == "none" || r.battery == "error") null else true
+            ),
+            LabRow(
+                "Network info",
+                r.connection.ifBlank { "(empty)" },
+                if (r.connection == "none") "Info" else "Spoofed",
+                if (r.connection == "none") null else true
+            ),
+            LabRow(
+                "Speech voices",
+                r.voices.ifBlank { "(empty)" },
+                if (r.voices == "none") "Info" else "Spoofed",
+                if (r.voices == "none") null else true
+            ),
+            LabRow(
+                "Storage quota",
+                r.storageQuota.ifBlank { "(empty)" },
+                if (r.storageQuota == "none" || r.storageQuota == "error") "Info" else "Spoofed",
+                if (r.storageQuota == "none" || r.storageQuota == "error") null else true
+            ),
+            LabRow(
+                "WebGPU",
+                r.webgpu.ifBlank { "(empty)" },
+                if (r.webgpu == "hidden") "Spoofed" else "Exposed",
+                r.webgpu == "hidden"
+            ),
+            LabRow(
+                "Gradient canvas",
+                r.gradientHash.ifBlank { "(empty)" },
+                if (profile.canvasMode == "noise") "Spoofed" else "Info",
+                if (profile.canvasMode == "noise") true else null
+            ),
+            LabRow(
                 "Fingerprint script",
                 r.scriptStatus.ifBlank { "missing" },
                 if (r.scriptStatus.startsWith("ok")) "Active" else "Failed",
