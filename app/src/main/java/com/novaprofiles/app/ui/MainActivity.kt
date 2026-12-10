@@ -203,6 +203,17 @@ import kotlin.math.abs
 private const val MAX_PROFILES = 25
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        // The browser runs in the profile's language; the home UI
+        // always returns to the system language.
+        if (!androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().isEmpty) {
+            androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
+                androidx.core.os.LocaleListCompat.getEmptyLocaleList()
+            )
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -729,6 +740,19 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
                             // A failed sync must not block the launch;
                             // the stored values (and the country-zone
                             // fallback in FingerprintJs) still apply.
+                        }
+                    }
+                }
+                // A profile following the proxy IP also speaks the
+                // proxy country's language; sync it at launch so an
+                // older profile never runs with a stale language.
+                if (p.proxyMode != "NONE" && p.languagesMode == "IP") {
+                    val code = toLaunch.proxyCountry.uppercase()
+                    if (code.length == 2) {
+                        val lang = Profile.countrySettings(code).language
+                        if (lang != toLaunch.language) {
+                            toLaunch = toLaunch.copy(language = lang)
+                            vm.updateNow(toLaunch)
                         }
                     }
                 }
