@@ -409,6 +409,39 @@ open class BrowserActivity : DuckDuckGoActivity() {
         }
     }
 
+    // NovaProfile: the browser runs in the profile's language from
+    // the first frame. Wrapping the base context puts the profile
+    // locale into the resources configuration before any WebView
+    // exists, so the Accept-Language header matches the spoofed
+    // browser language and the proxy country.
+    override fun attachBaseContext(newBase: Context) {
+        var base = newBase
+        try {
+            val profile = NovaProfileSession.currentProfile()
+                ?: NovaProfileSession.runningProfileId(newBase)?.let { id ->
+                    kotlinx.coroutines.runBlocking {
+                        com.novaprofiles.app.data.AppDatabase
+                            .getInstance(newBase.applicationContext)
+                            .profileDao().getById(id)
+                    }
+                }
+            if (profile != null) {
+                val lang = com.novaprofiles.app.util.FingerprintJs
+                    .effectiveLanguage(profile)
+                val locales = androidx.core.os.LocaleListCompat
+                    .forLanguageTags(lang)
+                val config = android.content.res.Configuration(
+                    base.resources.configuration
+                )
+                config.setLocales(locales.unwrap() as android.os.LocaleList)
+                base = base.createConfigurationContext(config)
+            }
+        } catch (e: Exception) {
+            logcat(ERROR) { "NovaProfile locale wrap failed: ${e.message}" }
+        }
+        super.attachBaseContext(base)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.injectDependencies()
 
@@ -468,10 +501,14 @@ open class BrowserActivity : DuckDuckGoActivity() {
             }
         }
 
-        // NovaProfile: run the browser in the profile's language so
-        // the Accept-Language header matches the spoofed browser
-        // language and the proxy country. Guarded by equality so
-        // the locale-driven recreate cannot loop.
+        super.onCreate(savedInstanceState = newInstanceState, injectDependencies = false)
+
+        // NovaProfile: keep the app locales on the profile's
+        // language too (the base-context wrap in attachBaseContext
+        // is the primary mechanism). Set after super.onCreate so
+        // the AppCompat delegate cannot overwrite it during its
+        // own init. Guarded by equality so the locale-driven
+        // recreate cannot loop.
         NovaProfileSession.currentProfile()?.let { profile ->
             val lang = com.novaprofiles.app.util.FingerprintJs.effectiveLanguage(profile)
             val desired = androidx.core.os.LocaleListCompat.forLanguageTags(lang)
@@ -479,7 +516,6 @@ open class BrowserActivity : DuckDuckGoActivity() {
                 androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(desired)
             }
         }
-        super.onCreate(savedInstanceState = newInstanceState, injectDependencies = false)
 
         if (modeChangedSinceSave) {
             // remove restored VM and fragments
