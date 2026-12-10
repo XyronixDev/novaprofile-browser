@@ -448,10 +448,19 @@ open class BrowserActivity : DuckDuckGoActivity() {
                     }
                     if (restored != null) {
                         NovaProfileSession.setRunningProfile(this, restored)
+                        // Wait for the proxy override to land before
+                        // onCreate returns and restored tabs start
+                        // loading — fire-and-forget here would let a
+                        // restored tab fetch its first page direct
+                        // and leak the real IP. The callback runs on
+                        // a background executor so awaiting it cannot
+                        // deadlock the main thread.
+                        val proxyLatch = java.util.concurrent.CountDownLatch(1)
                         ProxyHelper.apply(
                             restored,
-                            androidx.core.content.ContextCompat.getMainExecutor(this),
-                        ) {}
+                            java.util.concurrent.Executors.newSingleThreadExecutor(),
+                        ) { proxyLatch.countDown() }
+                        proxyLatch.await(3, java.util.concurrent.TimeUnit.SECONDS)
                     }
                 } catch (e: Exception) {
                     logcat(ERROR) { "NovaProfile session restore failed: ${e.message}" }
