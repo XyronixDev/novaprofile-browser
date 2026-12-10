@@ -403,8 +403,15 @@ open class BrowserActivity : DuckDuckGoActivity() {
     // browser never falls back to a direct connection.
     private val stopProfileReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            // Kill switch: a stopped proxied session leaves a
+            // dead end, not a cleared override.
+            val ended = NovaProfileSession.currentProfile()
             NovaProfileSession.clearRunning(this@BrowserActivity)
-            ProxyHelper.clear(ContextCompat.getMainExecutor(this@BrowserActivity)) {}
+            if (ended != null && ended.proxyMode != "NONE") {
+                ProxyHelper.applyDeadEnd(ContextCompat.getMainExecutor(this@BrowserActivity)) {}
+            } else {
+                ProxyHelper.clear(ContextCompat.getMainExecutor(this@BrowserActivity)) {}
+            }
             finish()
         }
     }
@@ -489,11 +496,25 @@ open class BrowserActivity : DuckDuckGoActivity() {
                         // a background executor so awaiting it cannot
                         // deadlock the main thread.
                         val proxyLatch = java.util.concurrent.CountDownLatch(1)
+                        var proxyApplied = false
                         ProxyHelper.apply(
                             restored,
                             java.util.concurrent.Executors.newSingleThreadExecutor(),
-                        ) { proxyLatch.countDown() }
-                        proxyLatch.await(3, java.util.concurrent.TimeUnit.SECONDS)
+                        ) { ok ->
+                            proxyApplied = ok
+                            proxyLatch.countDown()
+                        }
+                        val landed = proxyLatch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        // Kill switch: if the override did not land
+                        // in time, restored tabs must fail closed
+                        // on a dead end, never load direct.
+                        if (!landed || !proxyApplied) {
+                            val deadLatch = java.util.concurrent.CountDownLatch(1)
+                            ProxyHelper.applyDeadEnd(
+                                java.util.concurrent.Executors.newSingleThreadExecutor(),
+                            ) { deadLatch.countDown() }
+                            deadLatch.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                        }
                     }
                 } catch (e: Exception) {
                     logcat(ERROR) { "NovaProfile session restore failed: ${e.message}" }
@@ -760,14 +781,72 @@ open class BrowserActivity : DuckDuckGoActivity() {
         }
     }
 
+    // NovaProfile kill-switch watchdog: while the browser is in
+    // front, probe the running profile's proxy every 30 seconds.
+    // Two failed probes in a row point the browser at a dead end
+    // so a proxy that dies mid-session (server down, quota
+    // finished) can never let a page reach the real IP.
+    private var proxyWatchdogJob: Job? = null
+
     override fun onResume() {
         super.onResume()
+        // Kill switch: returning to the browser reapplies the
+        // running profile's proxy before anything can load — the
+        // home screen leaves a dead end behind when a session
+        // ends, so without this the browser would stay blocked,
+        // and with a plain clear it could have loaded direct.
+        NovaProfileSession.currentProfile()?.let { profile ->
+            if (profile.proxyMode != "NONE") {
+                val latch = java.util.concurrent.CountDownLatch(1)
+                var applied = false
+                ProxyHelper.apply(
+                    profile,
+                    java.util.concurrent.Executors.newSingleThreadExecutor(),
+                ) { ok ->
+                    applied = ok
+                    latch.countDown()
+                }
+                val landed = latch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                if (!landed || !applied) {
+                    val deadLatch = java.util.concurrent.CountDownLatch(1)
+                    ProxyHelper.applyDeadEnd(
+                        java.util.concurrent.Executors.newSingleThreadExecutor(),
+                    ) { deadLatch.countDown() }
+                    deadLatch.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                }
+                proxyWatchdogJob?.cancel()
+                proxyWatchdogJob = lifecycleScope.launch {
+                    var failures = 0
+                    while (true) {
+                        delay(30_000)
+                        if (ProxyHelper.healthCheck(profile)) {
+                            failures = 0
+                        } else {
+                            failures++
+                            if (failures >= 2) {
+                                ProxyHelper.applyDeadEnd(
+                                    ContextCompat.getMainExecutor(this@BrowserActivity)
+                                ) {}
+                                Toast.makeText(
+                                    this@BrowserActivity,
+                                    "Proxy disconnect ho gaya — real IP bachane ke liye connection band kar diya. Profile dobara Launch karo.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                break
+                            }
+                        }
+                    }
+                }
+            }
+        }
         appReturnPixelSender.fireIfNeeded(pendingLaunchSource ?: LaunchSourceValues.STANDARD)
         pendingLaunchSource = null
         consumePendingProfileHomeUrl()
     }
 
     override fun onPause() {
+        proxyWatchdogJob?.cancel()
+        proxyWatchdogJob = null
         tabReuseDistanceReporter.onBrowserPaused()
 
         super.onPause()
