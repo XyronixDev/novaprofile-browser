@@ -511,8 +511,18 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
     DisposableEffect(activity) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                // Kill switch: coming home ends the session, but a
+                // proxied session leaves a dead end behind, never a
+                // cleared override a resumed browser could load
+                // through direct. The browser reapplies the real
+                // proxy on its own resume.
+                val ended = NovaProfileSession.currentProfile()
                 NovaProfileSession.clearRunning(ctx)
-                ProxyHelper.clear(ContextCompat.getMainExecutor(ctx)) {}
+                if (ended != null && ended.proxyMode != "NONE") {
+                    ProxyHelper.applyDeadEnd(ContextCompat.getMainExecutor(ctx)) {}
+                } else {
+                    ProxyHelper.clear(ContextCompat.getMainExecutor(ctx)) {}
+                }
             }
         }
         activity.lifecycle.addObserver(observer)
@@ -622,7 +632,7 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
             NovaProfileSession.PrepareResult.PROXY_FAILED -> {
                 launchFailedId = p.id
                 vm.proxyCheckResult.value =
-                    "Proxy apply nahi hua (${ProxyHelper.summary(p)}). Dobara try karo — browser direct nahi khola."
+                    "Proxy kaam nahi kar raha (${ProxyHelper.summary(p)}) — band hai ya quota khatam. Browser direct nahi khola, real IP safe hai. Proxy check karke dobara Launch karo."
                 return false
             }
             NovaProfileSession.PrepareResult.SUFFIX_FAILED -> {
