@@ -372,7 +372,11 @@ object FingerprintJs {
         if (profile.webrtcMode == "disable") {
             sb.append(
                 """
-                try { window.RTCPeerConnection = function(){ throw new Error('WebRTC is disabled for this profile'); }; } catch (e) {}
+                try {
+                    var _rtcBlocked = function(){ throw new Error('WebRTC is disabled for this profile'); };
+                    try { Object.defineProperty(_rtcBlocked, 'name', { value: 'RTCPeerConnection' }); } catch (e) {}
+                    window.RTCPeerConnection = _mark(_rtcBlocked, 'RTCPeerConnection');
+                } catch (e) {}
                 try { window.webkitRTCPeerConnection = window.RTCPeerConnection; } catch (e) {}
                 """.trimIndent()
             )
