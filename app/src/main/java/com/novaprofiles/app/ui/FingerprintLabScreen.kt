@@ -294,7 +294,13 @@ fun FingerprintLabScreen(
                 if ((r.doNotTrack == "1") == profile.doNotTrack) null else false
             ),
             LabRow("Platform", r.platform.ifBlank { "(empty)" }, "Info", null),
-            LabRow("Touch points", r.touchPoints.ifBlank { "(empty)" }, "Info", null)
+            LabRow("Touch points", r.touchPoints.ifBlank { "(empty)" }, "Info", null),
+            LabRow(
+                "Fingerprint script",
+                r.scriptStatus.ifBlank { "missing" },
+                if (r.scriptStatus.startsWith("ok")) "Active" else "Failed",
+                r.scriptStatus.startsWith("ok")
+            )
         )
     } ?: emptyList()
 
