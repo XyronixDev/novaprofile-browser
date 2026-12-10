@@ -47,7 +47,8 @@ object FingerprintJs {
     }
 
     private fun jsString(value: String): String =
-        "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+        "'" + value.replace("\\", "\\\\").replace("'", "\\'")
+            .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + "'"
 
     /**
      * The GPU a page will actually read for this profile. The GPU must
@@ -71,6 +72,23 @@ object FingerprintJs {
             "Qualcomm" to "Adreno (TM) 740",
         )
         return androidGpus[(profile.id % androidGpus.size).toInt()]
+    }
+
+    /**
+     * The timezone a page will read. A stored zone wins; an "Auto"
+     * profile with a proxy falls back to the proxy country's zone so
+     * the spoof never silently skips and leaks the device zone.
+     */
+    fun effectiveTimezone(profile: Profile): String {
+        if (profile.timezone != "Auto") return profile.timezone
+        val byCountry = mapOf(
+            "DE" to "Europe/Berlin", "GB" to "Europe/London", "IN" to "Asia/Kolkata",
+            "SG" to "Asia/Singapore", "NL" to "Europe/Amsterdam", "FR" to "Europe/Paris",
+            "PL" to "Europe/Warsaw", "ES" to "Europe/Madrid", "IT" to "Europe/Rome",
+            "JP" to "Asia/Tokyo", "AU" to "Australia/Sydney", "CA" to "America/Toronto",
+            "BR" to "America/Sao_Paulo", "NP" to "Asia/Kathmandu", "US" to "America/New_York",
+        )
+        return byCountry[profile.proxyCountry.uppercase()] ?: "Auto"
     }
 
     fun build(profile: Profile, display: DisplayInfo): String {
@@ -131,9 +149,9 @@ object FingerprintJs {
         sb.append(
             """
             try {
-                if (!window.chrome) {
+                if (!window.chrome || !window.chrome.runtime) {
                     var _now = Date.now();
-                    var _chrome = {};
+                    var _chrome = window.chrome || {};
                     _chrome.runtime = {};
                     _chrome.loadTimes = function(){ return { requestTime: _now / 1000, startLoadTime: _now / 1000, commitLoadTime: _now / 1000, finishDocumentLoadTime: _now / 1000, finishLoadTime: _now / 1000, firstPaintTime: 0, firstPaintAfterLoadTime: 0, navigationType: 'Other', wasFetchedViaSpdy: true, wasNpnNegotiated: true, npnNegotiatedProtocol: 'h2', wasAlternateProtocolAvailable: false, connectionInfo: 'h2' }; };
                     _chrome.csi = function(){ return { startE: _now, onloadT: _now, pageT: 0, tran: 15 }; };
@@ -159,6 +177,7 @@ object FingerprintJs {
         if (profile.canvasMode == "noise") {
             sb.append(
                 """
+                try {
                 var seedBase = ${profile.id + 7919};
                 function bitAt(px, ch){ var x = (seedBase + px * 2654435761 + ch * 40503) >>> 0; x = ((x ^ (x >> 13)) * 1274126177) >>> 0; return (x >>> 24) & 1; }
                 function noiseData(d, w, h, cw, ox, oy){
@@ -247,6 +266,7 @@ object FingerprintJs {
                         } }).convertToBlob, 'convertToBlob');
                     }
                 } catch (e) {}
+                } catch (e) { window.__novaFpErr = 'canvas: ' + (e && e.message ? e.message : e); }
                 """.trimIndent()
             )
         }
@@ -257,6 +277,7 @@ object FingerprintJs {
             val (gpuVendor, gpuRenderer) = effectiveGpu(profile)
             sb.append(
                 """
+                try {
                 var origGetParameter = WebGLRenderingContext.prototype.getParameter;
                 WebGLRenderingContext.prototype.getParameter = _mark(({ getParameter(p){
                     if (p === 0x9245) return ${jsString(gpuVendor)};
@@ -269,6 +290,7 @@ object FingerprintJs {
                     if (p === 0x9246) return ${jsString(gpuRenderer)};
                     return origGetParameter2.apply(this, arguments);
                 } }).getParameter, 'getParameter');
+                } catch (e) { window.__novaFpErr = 'webgl: ' + (e && e.message ? e.message : e); }
                 """.trimIndent()
             )
         }
@@ -389,10 +411,11 @@ object FingerprintJs {
         // score did not move on the phone — the date string was the
         // remaining leak. Spoof every path, all from the same fixed
         // profile offset, so they agree with each other.
-        if (profile.timezone != "Auto") {
+        val effectiveTz = effectiveTimezone(profile)
+        if (effectiveTz != "Auto") {
             // getTimezoneOffset() returns (UTC - local) in minutes; Java's
             // getOffset() returns (local - UTC) in ms, so negate and convert.
-            val tzOffsetMinutes = -java.util.TimeZone.getTimeZone(profile.timezone)
+            val tzOffsetMinutes = -java.util.TimeZone.getTimeZone(effectiveTz)
                 .getOffset(System.currentTimeMillis()) / 60000
             sb.append(
                 """
@@ -400,11 +423,11 @@ object FingerprintJs {
                     var origResolved = Intl.DateTimeFormat.prototype.resolvedOptions;
                     Intl.DateTimeFormat.prototype.resolvedOptions = function(){
                         var o = origResolved.apply(this, arguments);
-                        o.timeZone = ${jsString(profile.timezone)};
+                        o.timeZone = ${jsString(effectiveTz)};
                         return o;
                     };
                     Date.prototype.getTimezoneOffset = function(){ return $tzOffsetMinutes; };
-                    var _tzShift = -$tzOffsetMinutes * 60000;
+                    var _tzShift = (0 - $tzOffsetMinutes) * 60000;
                     function _tzPad(n){ return (n < 10 ? '0' : '') + n; }
                     function _tzGmt(){ var m = $tzOffsetMinutes; var s = m <= 0 ? '+' : '-'; var a = Math.abs(m);
                         return 'GMT' + s + _tzPad(Math.floor(a / 60)) + _tzPad(a % 60); }
@@ -417,9 +440,9 @@ object FingerprintJs {
                         ':' + _tzPad(l.getUTCSeconds()); }
                     Date.prototype.toString = function(){ if (isNaN(this.getTime())) return 'Invalid Date';
                         var l = _tzLocal(this);
-                        return _tzDateStr(l) + ' ' + _tzTimeStr(l) + ' ' + _tzGmt() + ' (' + ${jsString(profile.timezone)} + ')'; };
+                        return _tzDateStr(l) + ' ' + _tzTimeStr(l) + ' ' + _tzGmt() + ' (' + ${jsString(effectiveTz)} + ')'; };
                     Date.prototype.toTimeString = function(){ if (isNaN(this.getTime())) return 'Invalid Date';
-                        var l = _tzLocal(this); return _tzTimeStr(l) + ' ' + _tzGmt() + ' (' + ${jsString(profile.timezone)} + ')'; };
+                        var l = _tzLocal(this); return _tzTimeStr(l) + ' ' + _tzGmt() + ' (' + ${jsString(effectiveTz)} + ')'; };
                     Date.prototype.getHours = function(){ return _tzLocal(this).getUTCHours(); };
                     Date.prototype.getMinutes = function(){ return _tzLocal(this).getUTCMinutes(); };
                     Date.prototype.getSeconds = function(){ return _tzLocal(this).getUTCSeconds(); };
@@ -433,7 +456,8 @@ object FingerprintJs {
             )
         }
 
-        sb.append("}catch(e){}\n")
+        sb.append("window.__novaFp = 'ok';\n")
+        sb.append("}catch(e){ window.__novaFpErr = 'top: ' + (e && e.message ? e.message : e); }\n")
         sb.append("})();")
         return sb.toString()
     }
