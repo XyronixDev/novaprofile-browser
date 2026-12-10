@@ -2578,17 +2578,21 @@ private fun AddProxyBody(
             }
             if (showManual) {
                 Dialog(
-                    onDismissRequest = { showManual = false },
+                    onDismissRequest = { showManual = false; formError = null },
                     properties = DialogProperties(usePlatformDefaultWidth = false)
                 ) {
                 Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 val suggestedName = nextAutoProxyName(savedProxies)
+                // The card scrolls: with the keyboard open the form is
+                // taller than the visible area, and a fixed column
+                // would clip the Add button out of reach.
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
                         .border(1.dp, GoDivider, RoundedCornerShape(18.dp))
                             .background(Color.White)
+                            .verticalScroll(rememberScrollState())
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -2619,6 +2623,16 @@ private fun AddProxyBody(
                                 fontSize = 11.sp,
                                 maxLines = 1
                             )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(GoMintBg)
+                                .clickable { showManual = false; formError = null },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = "Close", tint = GoTitle, modifier = Modifier.size(18.dp))
                         }
                     }
                     ManualProxyField(
