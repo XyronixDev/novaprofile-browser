@@ -461,6 +461,9 @@ object FingerprintJs {
                                 this.font = saved;
                                 return m;
                             }
+                        } catch (e) {}
+                        return origMeasureText.apply(this, arguments);
+                    } }).measureText, 'measureText');
                 } catch (e) {}
                 """.trimIndent()
             )
