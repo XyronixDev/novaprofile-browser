@@ -171,6 +171,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 
 
 import androidx.compose.ui.text.AnnotatedString
@@ -1763,14 +1764,14 @@ private fun ProfileCard(
                 .padding(start = 12.dp, top = 14.dp, bottom = 4.dp, end = 14.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(flag, fontSize = 44.sp)
+                Text(flag, fontSize = 40.sp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             profile.name,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 17.sp,
+                            fontSize = 15.sp,
                             color = GoTitle,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1792,7 +1793,7 @@ private fun ProfileCard(
                                 Spacer(Modifier.width(5.dp))
                                 Text(
                                     if (active) "Active" else "Offline",
-                                    fontSize = 12.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (active) GoGreenDark else GoGreyText,
                                     maxLines = 1,
@@ -1803,11 +1804,11 @@ private fun ProfileCard(
                     }
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Storage, null, tint = GoGreyText, modifier = Modifier.size(13.dp))
+                        Icon(Icons.Filled.Storage, null, tint = GoGreyText, modifier = Modifier.size(12.dp))
                         Spacer(Modifier.width(5.dp))
                         Text(
                             if (profile.proxyMode == "NONE") "Direct connection" else "Proxy • ${profile.proxyMode}",
-                            fontSize = 12.sp,
+                            fontSize = 10.sp,
                             color = GoGreyText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1815,15 +1816,15 @@ private fun ProfileCard(
                     }
                     Spacer(Modifier.height(3.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.LocationOn, null, tint = GoGreyText, modifier = Modifier.size(13.dp))
+                        Icon(Icons.Filled.LocationOn, null, tint = GoGreyText, modifier = Modifier.size(12.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text(location, fontSize = 12.sp, color = GoGreyText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(location, fontSize = 10.sp, color = GoGreyText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.height(3.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Language, null, tint = GoGreyText, modifier = Modifier.size(13.dp))
+                        Icon(Icons.Filled.Language, null, tint = GoGreyText, modifier = Modifier.size(12.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text(ipLine, fontSize = 12.sp, color = GoGreyText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(ipLine, fontSize = 10.sp, color = GoGreyText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (profile.proxyMode == "NONE" && direct == null) {
                             Spacer(Modifier.width(8.dp))
                             TextButton(
@@ -1832,7 +1833,7 @@ private fun ProfileCard(
                             ) {
                                 Text(
                                     "Retry",
-                                    fontSize = 12.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = GoGreenDark,
                                     maxLines = 1,
@@ -1879,7 +1880,7 @@ private fun ProfileCard(
                     ) {
                         Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Launch", fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                        Text("Launch", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
                     }
                 }
                 Row(
@@ -1892,7 +1893,7 @@ private fun ProfileCard(
                 ) {
                     Icon(Icons.Filled.Edit, null, tint = GoTitle, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Edit", fontWeight = FontWeight.Bold, color = GoTitle, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                    Text("Edit", fontWeight = FontWeight.Bold, color = GoTitle, fontSize = 12.sp, maxLines = 1, softWrap = false)
                 }
                 Box(
                     modifier = Modifier
@@ -1909,9 +1910,9 @@ private fun ProfileCard(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("•••", fontWeight = FontWeight.Bold, color = GoTitle, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                        Text("•••", fontWeight = FontWeight.Bold, color = GoTitle, fontSize = 12.sp, maxLines = 1, softWrap = false)
                         Spacer(Modifier.width(6.dp))
-                        Text("More", fontWeight = FontWeight.Bold, color = GoTitle, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                        Text("More", fontWeight = FontWeight.Bold, color = GoTitle, fontSize = 12.sp, maxLines = 1, softWrap = false)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
@@ -1939,11 +1940,11 @@ private fun ProfileCard(
                 ) {
                     Text(
                         notice,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         color = Color(0xFFD93025),
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = onDismissNotice) { Text("OK", fontSize = 13.sp) }
+                    TextButton(onClick = onDismissNotice) { Text("OK", fontSize = 12.sp) }
                 }
             }
         }
@@ -2407,7 +2408,6 @@ private fun AddProxyBody(
     modifier: Modifier = Modifier
 ) {
     val ctx = LocalContext.current
-    val scroll = rememberScrollState()
     var showManual by remember { mutableStateOf(false) }
     var newIp by remember { mutableStateOf("") }
     var newPort by remember { mutableStateOf("") }
@@ -2501,8 +2501,10 @@ private fun AddProxyBody(
         }
     }
 
+    // Only the saved-proxies list scrolls; the import and add
+    // buttons above it stay fixed.
     Column(
-        modifier = modifier.verticalScroll(scroll),
+        modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
             Spacer(Modifier.height(2.dp))
@@ -2540,31 +2542,46 @@ private fun AddProxyBody(
                 Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = GoGreyText)
             }
             status?.let { Text(it, color = GoGreyText, fontSize = 13.sp) }
-            // Manual add (expandable, SOCKS5 only).
+            // Add Proxy button (same card style as Import); the
+            // manual form opens as a popup card.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { showManual = !showManual },
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(GoMintBg)
+                    .clickable { showManual = true }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.Tune, null, tint = GoGreen, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "Add Proxy Manually",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    color = GoTitle,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Icon(
-                    if (showManual) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = null,
-                    tint = GoTitle
-                )
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(GoGreen),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Add Proxy",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = GoTitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text("Enter IP, port and login manually", color = GoGreyText, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = GoGreyText)
             }
             if (showManual) {
+                Dialog(
+                    onDismissRequest = { showManual = false },
+                    properties = DialogProperties(usePlatformDefaultWidth = false)
+                ) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 val suggestedName = nextAutoProxyName(savedProxies)
                 Column(
                     modifier = Modifier
@@ -2759,11 +2776,16 @@ private fun AddProxyBody(
                             )
                         } }
                 }
+                }
+                }
             }
             // Direct. v2.8.25: Direct is the default (no proxy) — it
             // shows selected both from a draft and from the tab, exactly
-            // as in the reference (green text + green dot).
-            val directSelected = draft?.proxyMode != "SOCKS5"
+            // as in the reference (green text + green dot). Shown
+            // only in the profile form's proxy picker; the Proxy
+            // tab itself keeps just the import and add buttons.
+            if (draft != null) {
+            val directSelected = draft.proxyMode != "SOCKS5"
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2809,6 +2831,7 @@ private fun AddProxyBody(
                         )
                     }
                 }
+            }
             }
             // Saved proxies header.
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2863,16 +2886,16 @@ private fun AddProxyBody(
                     }
                 }
             }
-            AnimatedVisibility(
-                visible = !testAllRunning,
-                enter = fadeIn() + slideInVertically(initialOffsetY = { it / 4 }),
-                exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 4 })
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!testAllRunning) {
+                // The one scrollable area on this tab.
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     if (savedProxies.isEmpty()) {
-                        Text("No saved proxies yet.", color = GoGreyText)
+                        item { Text("No saved proxies yet.", color = GoGreyText) }
                     }
-                    for (entry in savedProxies) {
+                    items(savedProxies) { entry ->
                         ProxyRow(
                             entry = entry,
                             selected = draft?.proxyHost == entry.host && draft?.proxyPort == entry.port && draft?.proxyMode != "NONE",
@@ -2882,9 +2905,9 @@ private fun AddProxyBody(
                             onDelete = { proxyStore.remove(entry.id) }
                         )
                     }
+                    item { Spacer(Modifier.height(8.dp)) }
                 }
             }
-            Spacer(Modifier.height(8.dp))
     }
 }
 
