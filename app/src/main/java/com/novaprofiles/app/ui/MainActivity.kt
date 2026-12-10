@@ -65,7 +65,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
@@ -1248,31 +1247,12 @@ private fun PremiumPill() {
 /** Premium header row. The logo is the white N in a green circle on every screen, and the Premium badge is always shown. */
 @Composable
 internal fun PremiumHeader(
-    logoInCircle: Boolean = false,
-    onBack: (() -> Unit)? = null
+    logoInCircle: Boolean = false
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (onBack != null) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF14532D))
-                    .clickable { onBack() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-        }
         if (logoInCircle) {
             Box(
                 modifier = Modifier
@@ -1991,14 +1971,7 @@ private fun AddEditFormScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         WaveHeader {
             PremiumHeader(
-                logoInCircle = true,
-                onBack = {
-                    when {
-                        extSection != null -> extSection = null
-                        proxyPickerOpen -> proxyPickerOpen = false
-                        else -> onCancel()
-                    }
-                }
+                logoInCircle = true
             )
         }
         Column(
@@ -3356,9 +3329,6 @@ private fun ProxyPickerView(
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
-            }
             Text("Add proxy", fontWeight = FontWeight.Bold, fontSize = 20.sp)
         }
         Text(
@@ -3492,9 +3462,6 @@ private fun ExtendedSectionView(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
-            }
             Text(
                 when (section) {
                     "overview" -> "Profile Overview"
@@ -3524,29 +3491,8 @@ private fun ExtendedSectionView(
 
 @Composable
 private fun OverviewSection(draft: Profile, onDraft: (Profile) -> Unit) {
-    // v2.8.39: the name is set on the main form — here it is read-only;
-    // the Note field is removed.
-    OutlinedTextField(
-        value = draft.name, onValueChange = {},
-        label = { Text("Name") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-        readOnly = true,
-        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Color.White,
-            unfocusedContainerColor = Color.White,
-            focusedBorderColor = GoGreen,
-            unfocusedBorderColor = GoDivider
-        )
-    )
-    OutlinedTextField(
-        value = draft.folder, onValueChange = { onDraft(draft.copy(folder = it)) },
-        label = { Text("Folder") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Color.White,
-            unfocusedContainerColor = Color.White,
-            focusedBorderColor = GoGreen,
-            unfocusedBorderColor = GoDivider
-        )
-    )
+    // The name is set on the main form; no Name or Folder field
+    // is shown here.
     DropDownField("Operating System", Profile.OS_OPTIONS, draft.os) { os ->
         val (vendor, renderer) = Profile.osWebgl(os)
         onDraft(
