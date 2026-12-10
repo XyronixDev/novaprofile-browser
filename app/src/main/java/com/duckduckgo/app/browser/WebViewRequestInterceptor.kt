@@ -91,6 +91,7 @@ interface RequestInterceptor {
 }
 
 class WebViewRequestInterceptor(
+    private val context: android.content.Context,
     private val resourceSurrogates: ResourceSurrogates,
     private val trackerDetector: TrackerDetector,
     private val httpsUpgrader: HttpsUpgrader,
@@ -152,7 +153,7 @@ class WebViewRequestInterceptor(
         val documentUrlString = documentUri.toString()
         val urlString = url.toString()
 
-        if (!checkMaliciousAfterHttpsUpgrade) {
+        if (com.novaprofiles.app.util.NovaProtections.isThreatEnabled(context) && !checkMaliciousAfterHttpsUpgrade) {
             maliciousSiteBlockerWebViewIntegration.shouldIntercept(request, documentUri) { isMalicious ->
                 handleConfirmationCallback(isMalicious, webViewClientListener, url, documentUri, request.isForMainFrame)
             }.let {
@@ -174,7 +175,7 @@ class WebViewRequestInterceptor(
 
         if (appUrlPixel(url)) return null
 
-        if (shouldUpgrade(request)) {
+        if (com.novaprofiles.app.util.NovaProtections.isThreatEnabled(context) && shouldUpgrade(request)) {
             val newUri = url?.let { httpsUpgrader.upgrade(url) }
 
             withContext(dispatchers.main()) {
@@ -187,7 +188,7 @@ class WebViewRequestInterceptor(
             return WebResourceResponse(null, null, null)
         }
 
-        if (checkMaliciousAfterHttpsUpgrade) {
+        if (com.novaprofiles.app.util.NovaProtections.isThreatEnabled(context) && checkMaliciousAfterHttpsUpgrade) {
             maliciousSiteBlockerWebViewIntegration.shouldIntercept(request, documentUri) { isMalicious ->
                 handleConfirmationCallback(isMalicious, webViewClientListener, url, documentUri, request.isForMainFrame)
             }.let {
@@ -199,7 +200,7 @@ class WebViewRequestInterceptor(
             duckPlayer.intercept(request, url, webView)?.let { return it }
         }
 
-        if (url != null && shouldAddGcpHeaders(request) && !requestWasInTheStack(url, webView)) {
+        if (url != null && com.novaprofiles.app.util.NovaProtections.isTrackingEnabled(context) && shouldAddGcpHeaders(request) && !requestWasInTheStack(url, webView)) {
             withContext(dispatchers.main()) {
                 webViewClientListener?.redirectTriggeredByGpc()
                 webView.loadUrl(urlString, getHeaders(request))
@@ -217,7 +218,9 @@ class WebViewRequestInterceptor(
             webViewClientListener?.pageHasHttpResources(documentUri)
         }
 
-        if (!request.isForMainFrame && requestBlocklist.containedInBlocklist(documentUri, url)) {
+        if (com.novaprofiles.app.util.NovaProtections.isTrackingEnabled(context) &&
+            !request.isForMainFrame && requestBlocklist.containedInBlocklist(documentUri, url)
+        ) {
             val isContentBlockingException = contentBlocking.isAnException(documentUrlString)
             val isInTrackerAllowList = trackerAllowlist.isAnException(documentUrlString, urlString)
             val isUserAllowlisted = userAllowListRepository.isUriInUserAllowList(documentUri)
@@ -237,6 +240,8 @@ class WebViewRequestInterceptor(
             return WebResourceResponse(null, null, null)
         }
 
+        if (!com.novaprofiles.app.util.NovaProtections.isTrackingEnabled(context)) return null
+
         return getWebResourceResponse(request, documentUri, webViewClientListener)
     }
 
@@ -246,6 +251,7 @@ class WebViewRequestInterceptor(
         documentUrl: Uri?,
         isForMainFrame: Boolean,
     ): Boolean {
+        if (!com.novaprofiles.app.util.NovaProtections.isThreatEnabled(context)) return false
         maliciousSiteBlockerWebViewIntegration.shouldOverrideUrlLoading(
             url,
             isForMainFrame,
