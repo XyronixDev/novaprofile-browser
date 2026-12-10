@@ -91,6 +91,19 @@ object FingerprintJs {
         return byCountry[profile.proxyCountry.uppercase()] ?: "Auto"
     }
 
+    /**
+     * The language a page will read. A profile following the proxy
+     * IP speaks the proxy country's language, so the browser
+     * language, the Accept-Language header and the IP country all
+     * tell one story.
+     */
+    fun effectiveLanguage(profile: Profile): String {
+        if (profile.languagesMode != "IP") return profile.language
+        val code = profile.proxyCountry.uppercase()
+        if (code.length != 2) return profile.language
+        return Profile.countrySettings(code).language
+    }
+
     fun build(profile: Profile, display: DisplayInfo): String {
         val sb = StringBuilder()
         sb.append("(function(){\n")
@@ -117,8 +130,12 @@ object FingerprintJs {
         )
         sb.append("def(nav, 'hardwareConcurrency', ${profile.hardwareConcurrency});\n")
         sb.append("def(nav, 'deviceMemory', ${profile.deviceMemory});\n")
-        sb.append("def(nav, 'languages', [${jsString(profile.language)}]);\n")
-        sb.append("def(nav, 'language', ${jsString(profile.language)});\n")
+        val effLanguage = effectiveLanguage(profile)
+        val langBase = effLanguage.substringBefore('-')
+        val langChain = listOf(effLanguage, langBase, "en-US", "en").distinct()
+            .joinToString(", ") { jsString(it) }
+        sb.append("def(nav, 'languages', [$langChain]);\n")
+        sb.append("def(nav, 'language', ${jsString(effLanguage)});\n")
         if (profile.doNotTrack) {
             sb.append("def(nav, 'doNotTrack', '1');\n")
         }
