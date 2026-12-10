@@ -30,6 +30,13 @@ android {
         versionName buildVersionName()
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
+        // NovaProfile: package English UI strings only. The browser
+        // runs in the profile's locale so the Accept-Language
+        // header matches the proxy country, but the app's own
+        // menus and settings must stay in English; with no other
+        // locales packaged, every screen falls back to English
+        // while the header still follows the profile locale.
+        resourceConfigurations += ["en"]
         sourceSets {
             androidTest.assets.srcDirs += files("$projectDir/schemas")
             main {
