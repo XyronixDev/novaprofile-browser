@@ -163,14 +163,16 @@ object FingerprintJs {
                 function bitAt(px, ch){ var x = (seedBase + px * 2654435761 + ch * 40503) >>> 0; x = ((x ^ (x >> 13)) * 1274126177) >>> 0; return (x >>> 24) & 1; }
                 function noiseData(d, w, h, cw, ox, oy){
                     var src = new Uint8ClampedArray(d.data);
+                    function diff(i, j){ return Math.abs(src[j]-src[i])>1 || Math.abs(src[j+1]-src[i+1])>1 || Math.abs(src[j+2]-src[i+2])>1; }
                     for (var r = 0; r < h; r++) {
                         for (var c = 0; c < w; c++) {
                             var i = (r * w + c) * 4;
+                            if (src[i+3] === 0) continue;
                             var edge = false;
-                            if (c > 0 && (Math.abs(src[i-4]-src[i])>1 || Math.abs(src[i-3]-src[i+1])>1 || Math.abs(src[i-2]-src[i+2])>1)) edge = true;
-                            if (!edge && c < w - 1 && (Math.abs(src[i+4]-src[i])>1 || Math.abs(src[i+5]-src[i+1])>1 || Math.abs(src[i+6]-src[i+2])>1)) edge = true;
-                            if (!edge && r > 0 && (Math.abs(src[i-w*4]-src[i])>1 || Math.abs(src[i-w*4+1]-src[i+1])>1 || Math.abs(src[i-w*4+2]-src[i+2])>1)) edge = true;
-                            if (!edge && r < h - 1 && (Math.abs(src[i+w*4]-src[i])>1 || Math.abs(src[i+w*4+1]-src[i+1])>1 || Math.abs(src[i+w*4+2]-src[i+2])>1)) edge = true;
+                            if (c > 0 && src[i-1] !== 0 && diff(i, i-4)) edge = true;
+                            if (!edge && c < w - 1 && src[i+7] !== 0 && diff(i, i+4)) edge = true;
+                            if (!edge && r > 0 && src[i-w*4+3] !== 0 && diff(i, i-w*4)) edge = true;
+                            if (!edge && r < h - 1 && src[i+w*4+3] !== 0 && diff(i, i+w*4)) edge = true;
                             if (!edge) continue;
                             var px = (oy + r) * cw + (ox + c);
                             for (var ch = 0; ch < 3; ch++) {
@@ -179,12 +181,32 @@ object FingerprintJs {
                         }
                     }
                 }
+                function patchedGetImageData(orig){
+                    return ({ getImageData(x, y, w, h){
+                        var cw = this.canvas ? this.canvas.width : w;
+                        var ch = this.canvas ? this.canvas.height : h;
+                        if (x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= cw && y + h <= ch) {
+                            try {
+                                var ex = Math.max(0, x - 1), ey = Math.max(0, y - 1);
+                                var ew = Math.min(cw, x + w + 1) - ex, eh = Math.min(ch, y + h + 1) - ey;
+                                var big = orig.call(this, ex, ey, ew, eh);
+                                noiseData(big, ew, eh, cw, ex, ey);
+                                if (ex === x && ey === y && ew === w && eh === h) return big;
+                                var out = new ImageData(w, h);
+                                for (var r = 0; r < h; r++) {
+                                    var si = ((y - ey + r) * ew + (x - ex)) * 4;
+                                    out.data.set(big.data.subarray(si, si + w * 4), r * w * 4);
+                                }
+                                return out;
+                            } catch (e) {}
+                        }
+                        var d = orig.apply(this, arguments);
+                        noiseData(d, w, h, cw, x, y);
+                        return d;
+                    } }).getImageData;
+                }
                 var origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
-                CanvasRenderingContext2D.prototype.getImageData = _mark(function(x, y, w, h){
-                    var d = origGetImageData.apply(this, arguments);
-                    noiseData(d, w, h, this.canvas ? this.canvas.width : w, x, y);
-                    return d;
-                }, 'getImageData');
+                CanvasRenderingContext2D.prototype.getImageData = _mark(patchedGetImageData(origGetImageData), 'getImageData');
                 function noisedCopy(src){
                     var tmp = document.createElement('canvas');
                     tmp.width = src.width; tmp.height = src.height;
@@ -195,29 +217,25 @@ object FingerprintJs {
                     return tmp;
                 }
                 var origToDataURL = HTMLCanvasElement.prototype.toDataURL;
-                HTMLCanvasElement.prototype.toDataURL = _mark(function(){
+                HTMLCanvasElement.prototype.toDataURL = _mark(({ toDataURL(){
                     try { return origToDataURL.apply(noisedCopy(this), arguments); }
                     catch (e) { return origToDataURL.apply(this, arguments); }
-                }, 'toDataURL');
+                } }).toDataURL, 'toDataURL');
                 var origToBlob = HTMLCanvasElement.prototype.toBlob;
                 if (origToBlob) {
-                    HTMLCanvasElement.prototype.toBlob = _mark(function(callback){
+                    HTMLCanvasElement.prototype.toBlob = _mark(({ toBlob(callback){
                         try { return origToBlob.apply(noisedCopy(this), arguments); }
                         catch (e) { return origToBlob.apply(this, arguments); }
-                    }, 'toBlob');
+                    } }).toBlob, 'toBlob');
                 }
                 try {
                     if (typeof OffscreenCanvasRenderingContext2D !== 'undefined') {
                         var origOffGetImageData = OffscreenCanvasRenderingContext2D.prototype.getImageData;
-                        OffscreenCanvasRenderingContext2D.prototype.getImageData = _mark(function(x, y, w, h){
-                            var d = origOffGetImageData.apply(this, arguments);
-                            noiseData(d, w, h, this.canvas ? this.canvas.width : w, x, y);
-                            return d;
-                        }, 'getImageData');
+                        OffscreenCanvasRenderingContext2D.prototype.getImageData = _mark(patchedGetImageData(origOffGetImageData), 'getImageData');
                     }
                     if (typeof OffscreenCanvas !== 'undefined' && OffscreenCanvas.prototype.convertToBlob) {
                         var origConvertToBlob = OffscreenCanvas.prototype.convertToBlob;
-                        OffscreenCanvas.prototype.convertToBlob = _mark(function(){
+                        OffscreenCanvas.prototype.convertToBlob = _mark(({ convertToBlob(){
                             try {
                                 var tmp = new OffscreenCanvas(this.width, this.height);
                                 var tctx = tmp.getContext('2d');
@@ -226,7 +244,7 @@ object FingerprintJs {
                                 tctx.putImageData(img, 0, 0);
                                 return origConvertToBlob.apply(tmp, arguments);
                             } catch (e) { return origConvertToBlob.apply(this, arguments); }
-                        }, 'convertToBlob');
+                        } }).convertToBlob, 'convertToBlob');
                     }
                 } catch (e) {}
                 """.trimIndent()
@@ -240,17 +258,17 @@ object FingerprintJs {
             sb.append(
                 """
                 var origGetParameter = WebGLRenderingContext.prototype.getParameter;
-                WebGLRenderingContext.prototype.getParameter = _mark(function(p){
+                WebGLRenderingContext.prototype.getParameter = _mark(({ getParameter(p){
                     if (p === 0x9245) return ${jsString(gpuVendor)};
                     if (p === 0x9246) return ${jsString(gpuRenderer)};
                     return origGetParameter.apply(this, arguments);
-                }, 'getParameter');
+                } }).getParameter, 'getParameter');
                 var origGetParameter2 = WebGL2RenderingContext.prototype.getParameter;
-                WebGL2RenderingContext.prototype.getParameter = _mark(function(p){
+                WebGL2RenderingContext.prototype.getParameter = _mark(({ getParameter(p){
                     if (p === 0x9245) return ${jsString(gpuVendor)};
                     if (p === 0x9246) return ${jsString(gpuRenderer)};
                     return origGetParameter2.apply(this, arguments);
-                }, 'getParameter');
+                } }).getParameter, 'getParameter');
                 """.trimIndent()
             )
         }
@@ -262,13 +280,13 @@ object FingerprintJs {
                 try {
                     var _audioOrig = new WeakMap();
                     var origGetChannelData = AudioBuffer.prototype.getChannelData;
-                    AudioBuffer.prototype.getChannelData = _mark(function(channel){
+                    AudioBuffer.prototype.getChannelData = _mark(({ getChannelData(channel){
                         var d = origGetChannelData.apply(this, arguments);
                         var orig = _audioOrig.get(d);
                         if (!orig) { orig = new Float32Array(d); _audioOrig.set(d, orig); }
                         for (var i = 0; i < d.length; i += 97) { d[i] = orig[i] + 0.000001; }
                         return d;
-                    }, 'getChannelData');
+                    } }).getChannelData, 'getChannelData');
                 } catch (e) {}
                 """.trimIndent()
             )
