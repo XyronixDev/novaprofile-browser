@@ -468,6 +468,17 @@ open class BrowserActivity : DuckDuckGoActivity() {
             }
         }
 
+        // NovaProfile: run the browser in the profile's language so
+        // the Accept-Language header matches the spoofed browser
+        // language and the proxy country. Guarded by equality so
+        // the locale-driven recreate cannot loop.
+        NovaProfileSession.currentProfile()?.let { profile ->
+            val lang = com.novaprofiles.app.util.FingerprintJs.effectiveLanguage(profile)
+            val desired = androidx.core.os.LocaleListCompat.forLanguageTags(lang)
+            if (androidx.appcompat.app.AppCompatDelegate.getApplicationLocales() != desired) {
+                androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(desired)
+            }
+        }
         super.onCreate(savedInstanceState = newInstanceState, injectDependencies = false)
 
         if (modeChangedSinceSave) {
