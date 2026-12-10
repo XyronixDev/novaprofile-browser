@@ -837,6 +837,7 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
         FingerprintLabScreen(
             profile = lp,
             onBack = { labProfile = null },
+            onCheckWhoer = { runProfile(lp, "https://whoer.net") },
             onOpenProfiles = { labProfile = null; route = HomeRoute.PROFILES },
             onOpenSettings = { labProfile = null; route = HomeRoute.SETTINGS },
             onAddProfile = { labProfile = null; openAddForm() },
@@ -1762,17 +1763,17 @@ private fun ProfileCard(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 12.dp, top = 14.dp, bottom = 4.dp, end = 14.dp)
+                .padding(start = 12.dp, top = 10.dp, bottom = 2.dp, end = 14.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(flag, fontSize = 40.sp)
+                Text(flag, fontSize = 34.sp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             profile.name,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                             color = GoTitle,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1782,7 +1783,7 @@ private fun ProfileCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(if (active) Color(0xFFD9F2E5) else Color(0xFFF1F3F4))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
@@ -1794,7 +1795,7 @@ private fun ProfileCard(
                                 Spacer(Modifier.width(5.dp))
                                 Text(
                                     if (active) "Active" else "Offline",
-                                    fontSize = 11.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (active) GoGreenDark else GoGreyText,
                                     maxLines = 1,
@@ -1803,9 +1804,9 @@ private fun ProfileCard(
                             }
                         }
                     }
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(2.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Storage, null, tint = GoGreyText, modifier = Modifier.size(12.dp))
+                        Icon(Icons.Filled.Storage, null, tint = GoGreyText, modifier = Modifier.size(11.dp))
                         Spacer(Modifier.width(5.dp))
                         Text(
                             if (profile.proxyMode == "NONE") "Direct connection" else "Proxy • ${profile.proxyMode}",
@@ -1815,17 +1816,17 @@ private fun ProfileCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(2.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.LocationOn, null, tint = GoGreyText, modifier = Modifier.size(12.dp))
+                        Icon(Icons.Filled.LocationOn, null, tint = GoGreyText, modifier = Modifier.size(11.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text(location, fontSize = 10.sp, color = GoGreyText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(location, fontSize = 9.sp, color = GoGreyText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(2.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Language, null, tint = GoGreyText, modifier = Modifier.size(12.dp))
+                        Icon(Icons.Filled.Language, null, tint = GoGreyText, modifier = Modifier.size(11.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text(ipLine, fontSize = 10.sp, color = GoGreyText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(ipLine, fontSize = 9.sp, color = GoGreyText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (profile.proxyMode == "NONE" && direct == null) {
                             Spacer(Modifier.width(8.dp))
                             TextButton(
@@ -1846,7 +1847,7 @@ private fun ProfileCard(
                 }
 
             }
-            Spacer(Modifier.height(7.dp))
+            Spacer(Modifier.height(5.dp))
             // Bottom action bar: Launch | Edit | More.
             Row(
                 modifier = Modifier
@@ -1877,11 +1878,11 @@ private fun ProfileCard(
                         colors = ButtonDefaults.buttonColors(containerColor = GoGreen),
                         shape = RoundedCornerShape(20.dp),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                        modifier = Modifier.weight(1f).height(32.dp)
+                        modifier = Modifier.weight(1f).height(28.dp)
                     ) {
-                        Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Launch", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                        Text("Launch", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
                     }
                 }
                 Row(
@@ -1892,9 +1893,9 @@ private fun ProfileCard(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Edit, null, tint = GoTitle, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Filled.Edit, null, tint = GoTitle, modifier = Modifier.size(12.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Edit", fontWeight = FontWeight.Bold, color = GoTitle, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                    Text("Edit", fontWeight = FontWeight.Bold, color = GoTitle, fontSize = 11.sp, maxLines = 1, softWrap = false)
                 }
                 Box(
                     modifier = Modifier
@@ -1911,9 +1912,9 @@ private fun ProfileCard(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("•••", fontWeight = FontWeight.Bold, color = GoTitle, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                        Text("•••", fontWeight = FontWeight.Bold, color = GoTitle, fontSize = 11.sp, maxLines = 1, softWrap = false)
                         Spacer(Modifier.width(6.dp))
-                        Text("More", fontWeight = FontWeight.Bold, color = GoTitle, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                        Text("More", fontWeight = FontWeight.Bold, color = GoTitle, fontSize = 11.sp, maxLines = 1, softWrap = false)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
@@ -2519,36 +2520,31 @@ private fun AddProxyBody(
                     .clip(RoundedCornerShape(16.dp))
                     .background(GoMintBg)
                     .clickable { txtLauncher.launch(arrayOf("text/plain")) }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(GoGreen),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(".txt", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(".txt", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         "Import Proxies from File",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         color = GoTitle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text("Select a .txt file with your proxies", color = GoGreyText, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Select a .txt file with your proxies", color = GoGreyText, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = GoGreyText)
-            }
-            // No status line while testing runs: the loading box
-            // below already says it.
-            if (!testAllRunning) {
-                status?.let { Text(it, color = GoGreyText, fontSize = 13.sp) }
             }
             // Add Proxy button (same card style as Import); the
             // manual form opens as a popup card.
@@ -2558,29 +2554,29 @@ private fun AddProxyBody(
                     .clip(RoundedCornerShape(16.dp))
                     .background(GoMintBg)
                     .clickable { showManual = true }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(GoGreen),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+                    Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                 }
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         "Add Proxy",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         color = GoTitle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text("Enter IP, port and login manually", color = GoGreyText, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Enter IP, port and login manually", color = GoGreyText, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = GoGreyText)
             }
@@ -2800,60 +2796,6 @@ private fun AddProxyBody(
                 }
                 }
                 }
-            }
-            // Direct. v2.8.25: Direct is the default (no proxy) — it
-            // shows selected both from a draft and from the tab, exactly
-            // as in the reference (green text + green dot). Shown
-            // only in the profile form's proxy picker; the Proxy
-            // tab itself keeps just the import and add buttons.
-            if (pickerMode && draft != null) {
-            val directSelected = draft.proxyMode != "SOCKS5"
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White)
-                    .clickable {
-                        if (draft != null) onDirectForDraft()
-                        else status = "Open Add or Edit Profile to use Direct"
-                    }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier.size(26.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.Shield, null, tint = GoGreen, modifier = Modifier.size(26.dp))
-                    Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    "Use no proxy (Direct)",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    color = if (directSelected) GoGreen else GoTitle,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .border(2.dp, if (directSelected) GoGreen else GoDivider, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (directSelected) {
-                        Box(
-                            modifier = Modifier
-                                .size(14.dp)
-                                .clip(CircleShape)
-                                .background(GoGreen)
-                        )
-                    }
-                }
-            }
             }
             // Saved proxies header.
             Row(verticalAlignment = Alignment.CenterVertically) {
