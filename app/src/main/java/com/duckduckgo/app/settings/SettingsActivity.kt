@@ -127,6 +127,9 @@ class SettingsActivity : DuckDuckGoActivity() {
     lateinit var pixel: Pixel
 
     @Inject
+    lateinit var autoconsent: com.duckduckgo.autoconsent.api.Autoconsent
+
+    @Inject
     lateinit var edgeToEdgeHandler: EdgeToEdgeHandler
 
     @Inject
@@ -264,8 +267,22 @@ class SettingsActivity : DuckDuckGoActivity() {
         with(viewsPrivacy) {
             setAsDefaultBrowserSetting.setClickListener { viewModel.onDefaultBrowserSettingClicked() }
             privateSearchSetting.setClickListener { viewModel.onPrivateSearchSettingClicked() }
-            webTrackingProtectionSetting.setClickListener { viewModel.onWebTrackingProtectionSettingClicked() }
-            cookiePopupProtectionSetting.setClickListener { viewModel.onCookiePopupProtectionSettingClicked() }
+            // NovaProfile: Protections rows are direct toggles (like
+            // the Ad Blocker row) — no detail pages behind them.
+            webTrackingProtectionSetting.setStatus(
+                isOn = com.novaprofiles.app.util.NovaProtections.isTrackingEnabled(this@SettingsActivity),
+            )
+            webTrackingProtectionSetting.setClickListener {
+                val enabled = !com.novaprofiles.app.util.NovaProtections.isTrackingEnabled(this@SettingsActivity)
+                com.novaprofiles.app.util.NovaProtections.setTrackingEnabled(this@SettingsActivity, enabled)
+                webTrackingProtectionSetting.setStatus(isOn = enabled)
+            }
+            cookiePopupProtectionSetting.setStatus(isOn = autoconsent.isSettingEnabled())
+            cookiePopupProtectionSetting.setClickListener {
+                val enabled = !autoconsent.isSettingEnabled()
+                autoconsent.changeSetting(enabled)
+                cookiePopupProtectionSetting.setStatus(isOn = enabled)
+            }
             adBlockerSetting.setStatus(isOn = NovaAdBlocker.isEnabled(this@SettingsActivity))
             adBlockerSetting.setClickListener {
                 val enabled = !NovaAdBlocker.isEnabled(this@SettingsActivity)
