@@ -5,7 +5,15 @@ import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
 import com.novaprofiles.app.data.Profile
+import java.net.Authenticator
+import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.PasswordAuthentication
+import java.net.Proxy
+import java.net.URL
 import java.util.concurrent.Executor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Per-profile proxy via androidx.webkit ProxyController.
@@ -43,8 +51,15 @@ object ProxyHelper {
             onDone(false)
             return
         }
-        if (profile.proxyMode == "NONE" || profile.proxyHost.isBlank()) {
+        if (profile.proxyMode == "NONE") {
             clear(executor, onDone)
+            return
+        }
+        // Kill switch: a profile that asks for a proxy but has no
+        // host must never fall back to a direct connection — point
+        // the browser at a dead end and report failure instead.
+        if (profile.proxyHost.isBlank()) {
+            applyDeadEnd(executor) { onDone(false) }
             return
         }
         // v2.8.10: credentials exist → HTTP scheme, always. The WebView
@@ -68,6 +83,74 @@ object ProxyHelper {
             ) { onDone(true) }
         } catch (e: Exception) {
             onDone(false)
+        }
+    }
+
+    /**
+     * Kill switch: point every WebView request at a discard port
+     * on localhost, where nothing listens, so all traffic fails
+     * closed. Used whenever a proxied profile's proxy is missing
+     * or dead — the browser can never fall back to the real IP.
+     */
+    fun applyDeadEnd(executor: Executor, onDone: (Boolean) -> Unit = {}) {
+        if (!isSupported()) {
+            onDone(false)
+            return
+        }
+        val config = ProxyConfig.Builder()
+            .addProxyRule("http://127.0.0.1:9")
+            .build()
+        try {
+            ProxyController.getInstance().setProxyOverride(
+                config, executor
+            ) { onDone(true) }
+        } catch (e: Exception) {
+            onDone(false)
+        }
+    }
+
+    /**
+     * One quick through-proxy fetch of the public IP. True only
+     * when the proxy actually carries traffic right now — a dead
+     * server, a rejected login or an exhausted quota all read as
+     * false. This is the launch gate and the watchdog probe.
+     */
+    suspend fun healthCheck(profile: Profile): Boolean = withContext(Dispatchers.IO) {
+        if (profile.proxyMode == "NONE") return@withContext true
+        if (profile.proxyHost.isBlank()) return@withContext false
+        val needsAuth = profile.proxyUser.isNotBlank()
+        if (needsAuth) {
+            Authenticator.setDefault(object : Authenticator() {
+                override fun getPasswordAuthentication(): PasswordAuthentication? {
+                    return if (requestingHost == profile.proxyHost) {
+                        PasswordAuthentication(profile.proxyUser, profile.proxyPass.toCharArray())
+                    } else {
+                        null
+                    }
+                }
+            })
+        }
+        try {
+            val type = if (profile.proxyMode == "SOCKS5") Proxy.Type.SOCKS else Proxy.Type.HTTP
+            val proxy = Proxy(type, InetSocketAddress(profile.proxyHost, profile.proxyPort))
+            val conn = URL("https://api.ipify.org").openConnection(proxy) as HttpURLConnection
+            conn.connectTimeout = 6_000
+            conn.readTimeout = 6_000
+            if (needsAuth) {
+                val creds = android.util.Base64.encodeToString(
+                    "${profile.proxyUser}:${profile.proxyPass}".toByteArray(Charsets.UTF_8),
+                    android.util.Base64.NO_WRAP
+                )
+                conn.setRequestProperty("Proxy-Authorization", "Basic $creds")
+            }
+            val code = conn.responseCode
+            val ip = if (code == 200) conn.inputStream.bufferedReader().readText().trim() else ""
+            conn.disconnect()
+            code == 200 && ip.contains(".")
+        } catch (e: Exception) {
+            false
+        } finally {
+            if (needsAuth) Authenticator.setDefault(null)
         }
     }
 
