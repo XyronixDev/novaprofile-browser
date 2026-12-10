@@ -111,7 +111,13 @@ object FingerprintJs {
 
         // --- navigator overrides ---
         sb.append("var nav = window.navigator;\n")
-        sb.append("function def(obj, prop, val){ try{ Object.defineProperty(obj, prop, { get: function(){ return val; }, configurable: true }); }catch(e){} }\n")
+        sb.append("var _defs = [];\n")
+        sb.append("function def(obj, prop, val){ _defs.push([obj, prop, val]); try{ Object.defineProperty(obj, prop, { get: function(){ return val; }, configurable: true }); }catch(e){} }\n")
+        // Leak-check sites also call the prototype getter directly
+        // (Navigator.prototype.hardwareConcurrency), bypassing an
+        // instance-only override. defProtos() mirrors every def
+        // onto the prototype so both paths tell the same story.
+        sb.append("function defProtos(){ for (var i = 0; i < _defs.length; i++) { try { var p = Object.getPrototypeOf(_defs[i][0]); if (p) { Object.defineProperty(p, _defs[i][1], { get: (function(v){ return function(){ return v; }; })(_defs[i][2]), configurable: true }); } } catch (e) {} } }\n")
         // Patched functions must still report as native code when a
         // page inspects them; leak-check sites test exactly that.
         sb.append(
@@ -149,6 +155,13 @@ object FingerprintJs {
         sb.append("def(nav, 'webdriver', false);\n")
         val touchPoints = if (profile.os == "Android") 5 else 0
         sb.append("def(nav, 'maxTouchPoints', $touchPoints);\n")
+        // WebView leaves vendor empty and pdfViewerEnabled false;
+        // real Chrome reports "Google Inc." and true. appVersion
+        // and productSub must agree with the spoofed UA.
+        sb.append("def(nav, 'vendor', 'Google Inc.');\n")
+        sb.append("def(nav, 'productSub', '20030107');\n")
+        sb.append("def(nav, 'appVersion', ${jsString(ua.removePrefix("Mozilla/"))});\n")
+        sb.append("def(nav, 'pdfViewerEnabled', true);\n")
 
         // --- screen overrides: CSS-pixel size plus a pixel ratio
         // that multiplies back to the physical panel width ---
@@ -156,7 +169,11 @@ object FingerprintJs {
         sb.append("def(window.screen, 'width', $effScreenW);\n")
         sb.append("def(window.screen, 'height', $effScreenH);\n")
         sb.append("def(window.screen, 'availWidth', $effScreenW);\n")
-        sb.append("def(window.screen, 'availHeight', $effScreenH);\n")
+        // Real mobile Chrome reports availHeight below the full
+        // height (status bar); equal values read as spoofed.
+        sb.append("def(window.screen, 'availHeight', ${maxOf(effScreenH - 24, 0)});\n")
+        sb.append("def(window.screen, 'colorDepth', 24);\n")
+        sb.append("def(window.screen, 'pixelDepth', 24);\n")
         sb.append("def(window, 'devicePixelRatio', ${effectiveDpr(profile, display)});\n")
 
         // --- window.chrome: WebView does not provide it, and leak-check
@@ -199,7 +216,7 @@ object FingerprintJs {
                 function bitAt(px, ch){ var x = (seedBase + px * 2654435761 + ch * 40503) >>> 0; x = ((x ^ (x >> 13)) * 1274126177) >>> 0; return (x >>> 24) & 1; }
                 function noiseData(d, w, h, cw, ox, oy){
                     var src = new Uint8ClampedArray(d.data);
-                    function diff(i, j){ return Math.abs(src[j]-src[i])>1 || Math.abs(src[j+1]-src[i+1])>1 || Math.abs(src[j+2]-src[i+2])>1; }
+                    function diff(i, j){ return Math.abs(src[j]-src[i])>0 || Math.abs(src[j+1]-src[i+1])>0 || Math.abs(src[j+2]-src[i+2])>0; }
                     for (var r = 0; r < h; r++) {
                         for (var c = 0; c < w; c++) {
                             var i = (r * w + c) * 4;
@@ -307,6 +324,72 @@ object FingerprintJs {
                     if (p === 0x9246) return ${jsString(gpuRenderer)};
                     return origGetParameter2.apply(this, arguments);
                 } }).getParameter, 'getParameter');
+                // Capability values must belong to the claimed GPU
+                // family, and readPixels must not hand back the
+                // real GPU's exact pixels next to a spoofed
+                // renderer string.
+                var _glSeed = ${profile.id + 7919};
+                function _glBit(px, ch){ var x = (_glSeed + px * 2654435761 + ch * 40503) >>> 0; x = ((x ^ (x >> 13)) * 1274126177) >>> 0; return (x >>> 24) & 1; }
+                function _glCaps(p){
+                    switch (p) {
+                        case 0x0D33: return 16384; // MAX_TEXTURE_SIZE
+                        case 0x851C: return 16384; // MAX_CUBE_MAP_TEXTURE_SIZE
+                        case 0x84E8: return 16384; // MAX_RENDERBUFFER_SIZE
+                        case 0x0D3A: return new Int32Array([16384, 16384]); // MAX_VIEWPORT_DIMS
+                        case 0x8869: return 16; // MAX_VERTEX_ATTRIBS
+                        case 0x8872: return 16; // MAX_TEXTURE_IMAGE_UNITS
+                        case 0x8B4C: return 16; // MAX_VERTEX_TEXTURE_IMAGE_UNITS
+                        case 0x8B4D: return 32; // MAX_COMBINED_TEXTURE_IMAGE_UNITS
+                        case 0x8DFC: return 15; // MAX_VARYING_VECTORS
+                        default: return undefined;
+                    }
+                }
+                function _patchGl(proto, origParam){
+                    proto.getParameter = _mark(({ getParameter(p){
+                        if (p === 0x9245) return ${jsString(gpuVendor)};
+                        if (p === 0x9246) return ${jsString(gpuRenderer)};
+                        var cap = _glCaps(p);
+                        if (cap !== undefined) return cap;
+                        return origParam.apply(this, arguments);
+                    } }).getParameter, 'getParameter');
+                    var origReadPixels = proto.readPixels;
+                    proto.readPixels = _mark(({ readPixels(x, y, w, h, format, type, pixels){
+                        var r = origReadPixels.apply(this, arguments);
+                        try {
+                            if (pixels && pixels.length >= w * h * 4 && type === 0x1401) {
+                                var src = new Uint8Array(pixels);
+                                for (var row = 0; row < h; row++) {
+                                    for (var col = 0; col < w; col++) {
+                                        var i = (row * w + col) * 4;
+                                        var edge = false;
+                                        if (col > 0 && (src[i] !== src[i-4] || src[i+1] !== src[i-3] || src[i+2] !== src[i-2])) edge = true;
+                                        if (!edge && row > 0 && (src[i] !== src[i-w*4] || src[i+1] !== src[i-w*4+1] || src[i+2] !== src[i-w*4+2])) edge = true;
+                                        if (!edge) continue;
+                                        var px = row * w + col;
+                                        for (var ch = 0; ch < 3; ch++) pixels[i + ch] = (pixels[i + ch] & 254) | _glBit(px, ch);
+                                    }
+                                }
+                            }
+                        } catch (e) {}
+                        return r;
+                    } }).readPixels, 'readPixels');
+                    var origPrecision = proto.getShaderPrecisionFormat;
+                    proto.getShaderPrecisionFormat = _mark(({ getShaderPrecisionFormat(shaderType, precisionType){
+                        var adreno = ${if (gpuRenderer.contains("Adreno")) "true" else "false"};
+                        var isFloat = precisionType === 0x8DF2 || precisionType === 0x8DF3 || precisionType === 0x8DF4;
+                        var prec = 23;
+                        if (isFloat && adreno && precisionType !== 0x8DF2) prec = 10;
+                        if (!isFloat) return { rangeMin: 31, rangeMax: 30, precision: 0 };
+                        return { rangeMin: 127, rangeMax: 127, precision: prec };
+                    } }).getShaderPrecisionFormat, 'getShaderPrecisionFormat');
+                    var origExts = proto.getSupportedExtensions;
+                    proto.getSupportedExtensions = _mark(({ getSupportedExtensions(){
+                        var list = origExts.apply(this, arguments) || [];
+                        return list.filter(function(e){ return e.indexOf('s3tc') === -1 && e.indexOf('dxt') === -1; });
+                    } }).getSupportedExtensions, 'getSupportedExtensions');
+                }
+                _patchGl(WebGLRenderingContext.prototype, origGetParameter);
+                _patchGl(WebGL2RenderingContext.prototype, origGetParameter2);
                 } catch (e) { window.__novaFpErr = 'webgl: ' + (e && e.message ? e.message : e); }
                 """.trimIndent()
             )
@@ -356,6 +439,28 @@ object FingerprintJs {
                             return false;
                         } catch (e) { return false; }
                     };
+                    // Font metrics leak through measureText widths:
+                    // a family the profile does not claim must
+                    // measure like the generic fallback, or the
+                    // widths name the device's real fonts.
+                    var origMeasureText = CanvasRenderingContext2D.prototype.measureText;
+                    CanvasRenderingContext2D.prototype.measureText = _mark(({ measureText(text){
+                        try {
+                            var f = String(this.font || '');
+                            var fam = f.split(',').pop().trim().replace(/["']/g, '').toLowerCase();
+                            var known = genericFamilies.indexOf(fam) !== -1;
+                            if (!known) {
+                                for (var i = 0; i < maskedFonts.length; i++) {
+                                    if (fam === maskedFonts[i].toLowerCase()) { known = true; break; }
+                                }
+                            }
+                            if (!known && fam) {
+                                var saved = this.font;
+                                this.font = f.replace(/[^,]+$/, ' sans-serif');
+                                var m = origMeasureText.call(this, text);
+                                this.font = saved;
+                                return m;
+                            }
                 } catch (e) {}
                 """.trimIndent()
             )
@@ -472,6 +577,145 @@ object FingerprintJs {
                 """.trimIndent()
             )
         }
+
+        // --- Device APIs that leak the real phone next to a
+        // spoofed identity: battery level, network type and
+        // speed, speech voices, storage quota, JS heap sizes and
+        // the WebGPU adapter. Each gets a stable per-profile
+        // value so profiles stay separable and sessions agree.
+        val seed = profile.id
+        val batteryLevel = 0.55 + (seed % 40) / 100.0
+        val downlink = 8.0 + (seed % 5)
+        val rtt = 50 + (seed % 8) * 10
+        val quota = 2147483648L + (seed % 5) * 536870912L
+        val usage = 10485760L + (seed % 40) * 1048576L
+        val heapTotal = 20971520L + (seed % 20) * 1048576L
+        val heapUsed = 10485760L + (seed % 15) * 1048576L
+        val geoState = if (profile.geoMode == "IP") "granted" else "denied"
+        sb.append(
+            """
+            try {
+                if (nav.getBattery) {
+                    var _battery = {
+                        charging: false, chargingTime: Infinity,
+                        dischargingTime: ${3600 + (seed % 20) * 600},
+                        level: $batteryLevel,
+                        addEventListener: function(){}, removeEventListener: function(){},
+                        dispatchEvent: function(){ return true; },
+                        onchargingchange: null, onchargingtimechange: null,
+                        ondischargingtimechange: null, onlevelchange: null
+                    };
+                    nav.getBattery = _mark(function getBattery(){ return Promise.resolve(_battery); }, 'getBattery');
+                }
+            } catch (e) {}
+            try {
+                if (nav.connection) {
+                    var _conn = {
+                        effectiveType: '4g', downlink: $downlink, rtt: $rtt,
+                        saveData: false, type: 'wifi',
+                        addEventListener: function(){}, removeEventListener: function(){},
+                        dispatchEvent: function(){ return true; }, onchange: null
+                    };
+                    def(nav, 'connection', _conn);
+                }
+            } catch (e) {}
+            try {
+                if (window.speechSynthesis && speechSynthesis.getVoices) {
+                    var _voices = [
+                        { name: 'Google $effLanguage Voice', lang: ${jsString(effLanguage)}, localService: false, default: true, voiceURI: 'Google $effLanguage Voice' },
+                        { name: 'Google US English', lang: 'en-US', localService: false, default: false, voiceURI: 'Google US English' }
+                    ];
+                    speechSynthesis.getVoices = _mark(function getVoices(){ return _voices.slice(); }, 'getVoices');
+                }
+            } catch (e) {}
+            try {
+                if (nav.storage && nav.storage.estimate) {
+                    nav.storage.estimate = _mark(function estimate(){
+                        return Promise.resolve({ quota: $quota, usage: $usage, usageDetails: {} });
+                    }, 'estimate');
+                }
+            } catch (e) {}
+            try {
+                if (window.performance && performance.memory) {
+                    def(performance.memory, 'jsHeapSizeLimit', 2147483648);
+                    def(performance.memory, 'totalJSHeapSize', $heapTotal);
+                    def(performance.memory, 'usedJSHeapSize', $heapUsed);
+                }
+            } catch (e) {}
+            try { def(nav, 'gpu', undefined); } catch (e) {}
+            try {
+                if (nav.permissions && nav.permissions.query) {
+                    var origPermQuery = nav.permissions.query.bind(nav.permissions);
+                    nav.permissions.query = _mark(function query(desc){
+                        try {
+                            if (desc && desc.name === 'geolocation') {
+                                return Promise.resolve({
+                                    state: ${jsString(geoState)}, onchange: null,
+                                    addEventListener: function(){}, removeEventListener: function(){},
+                                    dispatchEvent: function(){ return true; }
+                                });
+                            }
+                        } catch (e) {}
+                        return origPermQuery(desc);
+                    }, 'query');
+                }
+            } catch (e) {}
+            """.trimIndent()
+        )
+
+        // --- Workers run in a fresh JS realm the document-start
+        // script never reaches, so a worker reads the real cores,
+        // language and timezone. Wrap Worker and SharedWorker so
+        // every worker starts with the same spoofs, then loads
+        // the page's own script. Workers are same-origin by
+        // spec, so the import always resolves.
+        val workerTz = if (effectiveTz != "Auto") {
+            val off = -java.util.TimeZone.getTimeZone(effectiveTz)
+                .getOffset(System.currentTimeMillis()) / 60000
+            "Date.prototype.getTimezoneOffset=function(){return $off;};" +
+                "try{var _ro=Intl.DateTimeFormat.prototype.resolvedOptions;Intl.DateTimeFormat.prototype.resolvedOptions=function(){var o=_ro.apply(this,arguments);o.timeZone=${jsString(effectiveTz)};return o;};}catch(e){}"
+        } else ""
+        val workerPrelude =
+            "try{var _d=function(o,p,v){try{Object.defineProperty(o,p,{get:function(){return v;},configurable:true});}catch(e){}};" +
+            "_d(navigator,'hardwareConcurrency',${profile.hardwareConcurrency});" +
+            "_d(navigator,'deviceMemory',${profile.deviceMemory});" +
+            "_d(navigator,'language',${jsString(effLanguage)});" +
+            "_d(navigator,'languages',[$langChain]);" +
+            "_d(navigator,'userAgent',${jsString(ua)});" +
+            "_d(navigator,'platform',${jsString(Profile.osPlatform(profile.os))});" +
+            "_d(navigator,'webdriver',false);" +
+            "_d(navigator,'vendor','Google Inc.');" +
+            workerTz +
+            "try{self.RTCPeerConnection=function(){throw new Error('WebRTC is disabled for this profile');};}catch(e){}" +
+            "}catch(e){}"
+        sb.append(
+            """
+            try {
+                var _workerPrelude = ${jsString(workerPrelude)};
+                function _wrapWorker(Orig, isShared){
+                    if (!Orig) return Orig;
+                    var Wrapped = function(url, options){
+                        try {
+                            var abs = new URL(url, location.href).href;
+                            var isModule = options && options.type === 'module';
+                            var code = isModule
+                                ? _workerPrelude + '\nimport(' + JSON.stringify(abs) + ');'
+                                : _workerPrelude + '\nimportScripts(' + JSON.stringify(abs) + ');';
+                            var blob = new Blob([code], { type: 'text/javascript' });
+                            return new Orig(URL.createObjectURL(blob), options);
+                        } catch (e) {
+                            return new Orig(url, options);
+                        }
+                    };
+                    Wrapped.prototype = Orig.prototype;
+                    return _mark(Wrapped, isShared ? 'SharedWorker' : 'Worker');
+                }
+                if (window.Worker) window.Worker = _wrapWorker(window.Worker, false);
+                if (window.SharedWorker) window.SharedWorker = _wrapWorker(window.SharedWorker, true);
+            } catch (e) {}
+            """.trimIndent()
+        )
+        sb.append("defProtos();\n")
 
         sb.append("window.__novaFp = 'ok';\n")
         sb.append("}catch(e){ window.__novaFpErr = 'top: ' + (e && e.message ? e.message : e); }\n")
