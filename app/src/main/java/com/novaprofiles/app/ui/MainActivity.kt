@@ -890,6 +890,7 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
                 savedProxies = savedProxies,
                 scope = scope,
                 draft = draft,
+                pickerMode = proxyReturnToForm,
                 onApplyToDraft = { entry ->
                     draft = draft?.let { profileWithProxy(it, entry) }
                     proxyReturnToForm = false
@@ -2367,6 +2368,7 @@ private fun AddProxyScreen(
     savedProxies: List<ProxyEntry>,
     scope: CoroutineScope,
     draft: Profile?,
+    pickerMode: Boolean = false,
     onApplyToDraft: (ProxyEntry) -> Unit,
     onDirectForDraft: () -> Unit,
     onOpenProfiles: () -> Unit,
@@ -2383,6 +2385,7 @@ private fun AddProxyScreen(
             savedProxies = savedProxies,
             scope = scope,
             draft = draft,
+            pickerMode = pickerMode,
             onApplyToDraft = onApplyToDraft,
             onDirectForDraft = onDirectForDraft,
             modifier = Modifier.weight(1f).padding(horizontal = 16.dp)
@@ -2403,6 +2406,7 @@ private fun AddProxyBody(
     savedProxies: List<ProxyEntry>,
     scope: CoroutineScope,
     draft: Profile?,
+    pickerMode: Boolean = false,
     onApplyToDraft: (ProxyEntry) -> Unit,
     onDirectForDraft: () -> Unit,
     modifier: Modifier = Modifier
@@ -2541,7 +2545,11 @@ private fun AddProxyBody(
                 }
                 Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = GoGreyText)
             }
-            status?.let { Text(it, color = GoGreyText, fontSize = 13.sp) }
+            // No status line while testing runs: the loading box
+            // below already says it.
+            if (!testAllRunning) {
+                status?.let { Text(it, color = GoGreyText, fontSize = 13.sp) }
+            }
             // Add Proxy button (same card style as Import); the
             // manual form opens as a popup card.
             Row(
@@ -2798,7 +2806,7 @@ private fun AddProxyBody(
             // as in the reference (green text + green dot). Shown
             // only in the profile form's proxy picker; the Proxy
             // tab itself keeps just the import and add buttons.
-            if (draft != null) {
+            if (pickerMode && draft != null) {
             val directSelected = draft.proxyMode != "SOCKS5"
             Row(
                 modifier = Modifier
