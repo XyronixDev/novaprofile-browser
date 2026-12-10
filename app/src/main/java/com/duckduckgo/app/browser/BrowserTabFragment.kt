@@ -387,6 +387,7 @@ import com.duckduckgo.voice.api.VoiceSearchLauncher.Source.BROWSER
 import com.duckduckgo.voice.api.VoiceSearchLauncher.VoiceSearchMode
 import com.novaprofiles.app.ui.MainActivity
 import com.novaprofiles.app.util.ClientHints
+import com.novaprofiles.app.util.FingerprintJs
 import com.novaprofiles.app.util.NovaProfileSession
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
@@ -4233,6 +4234,21 @@ class BrowserTabFragment :
 
             it.webViewClient = webViewClient
             it.webChromeClient = webChromeClient
+            // NovaProfile: register the fingerprint script at document
+            // start so it runs before any page script in every frame.
+            // Injecting from onPageStarted races the page: fast pages
+            // read window.chrome, timezone and WebRTC candidates
+            // before the injected script lands (whoer Germany test:
+            // real IP leaked through WebRTC, real timezone shown).
+            NovaProfileSession.currentProfile()?.let { profile ->
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                    WebViewCompat.addDocumentStartJavaScript(
+                        it,
+                        FingerprintJs.build(profile, FingerprintJs.displayInfo(it.context)),
+                        setOf("*"),
+                    )
+                }
+            }
             MainFrameCommitNavigationClient.install(it, viewModel::onMainFrameCommitted)
             it.clearSslPreferences()
 
