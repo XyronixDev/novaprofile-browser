@@ -343,7 +343,10 @@ class ProxyStore(context: Context) {
             })
         }
         try {
-            checkCore(entry)
+            // One retry: a single slow answer from a free proxy must
+            // not mark it failed when it browses fine.
+            val first = checkCore(entry)
+            if (first.ok) first else checkCore(entry)
         } finally {
             if (needsAuth) Authenticator.setDefault(null)
         }
@@ -373,9 +376,17 @@ class ProxyStore(context: Context) {
                 )
                 conn.setRequestProperty("Proxy-Authorization", "Basic $creds")
             }
-            val ip = conn.inputStream.bufferedReader().readText().trim()
+            // Read the status BEFORE disconnecting: after disconnect
+            // responseCode can reset to -1 and mark a working proxy
+            // as failed even though its IP came back fine.
+            val code = conn.responseCode
+            val ip = if (code == 200) {
+                conn.inputStream.bufferedReader().readText().trim()
+            } else {
+                ""
+            }
             conn.disconnect()
-            if (conn.responseCode != 200 || ip.isBlank() || !ip.contains(".")) {
+            if (code != 200 || ip.isBlank() || !ip.contains(".")) {
                 return entry.copy(
                     ok = false,
                     lastMs = System.currentTimeMillis() - started,
@@ -450,7 +461,12 @@ class ProxyStore(context: Context) {
             }
             try {
                 coroutineScope {
-                    entries.map { entry -> async { checkCore(entry) } }.awaitAll()
+                    entries.map { entry ->
+                        async {
+                            val first = checkCore(entry)
+                            if (first.ok) first else checkCore(entry)
+                        }
+                    }.awaitAll()
                 }
             } finally {
                 if (creds.isNotEmpty()) Authenticator.setDefault(null)
