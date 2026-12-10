@@ -114,8 +114,9 @@ class GeneralSettingsViewModel @Inject constructor(
                 storeHistoryEnabled = history.isHistoryFeatureAvailable(),
                 showVoiceSearch = voiceSearchAvailability.isVoiceSearchSupported,
                 voiceSearchEnabled = voiceSearchAvailability.isVoiceSearchAvailable,
-                isShowOnAppLaunchOptionVisible = showOnAppLaunchFeature.self().isEnabled() ||
-                    androidBrowserConfigFeature.showNTPAfterIdleReturn().isEnabled(),
+                // NovaProfile: the Show on App Launch setting is
+                // removed; the stored option (last used tab) applies.
+                isShowOnAppLaunchOptionVisible = false,
                 showOnAppLaunchSelectedOption = showOnAppLaunchOptionDataStore.optionFlow.first(),
                 maliciousSiteProtectionEnabled = settingsDataStore.maliciousSiteProtectionEnabled,
                 maliciousSiteProtectionFeatureAvailable =
