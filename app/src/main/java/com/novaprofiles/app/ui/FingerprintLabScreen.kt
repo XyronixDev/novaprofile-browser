@@ -63,8 +63,6 @@ import com.novaprofiles.app.data.Profile
 import com.novaprofiles.app.util.FingerprintJs
 import com.novaprofiles.app.util.FingerprintLab
 import com.novaprofiles.app.util.NovaProfileSession
-import com.duckduckgo.app.browser.BrowserActivity
-import com.duckduckgo.app.browser.mode.AppLauncher
 import kotlinx.coroutines.launch
 
 /**
@@ -107,6 +105,7 @@ private fun labIconFor(label: String): ImageVector = when (label) {
 fun FingerprintLabScreen(
     profile: Profile,
     onBack: () -> Unit,
+    onCheckWhoer: () -> Unit = {},
     onOpenProfiles: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onAddProfile: () -> Unit = {},
@@ -379,31 +378,12 @@ fun FingerprintLabScreen(
             // Open whoer.net in this profile's browser (v2.1) — the same
             // public check the reference screenshots use.
             Button(
-                onClick = {
-                    // DDG port: prepare the profile (proxy + data dir)
-                    // first, then open whoer.net in DuckDuckGo's browser.
-                    scope.launch {
-                        when (NovaProfileSession.prepare(context, profile)) {
-                            NovaProfileSession.PrepareResult.PROXY_FAILED -> Unit
-                            // v2.8.17: this process already uses another
-                            // profile's data dir — restart it for this
-                            // profile; the fresh process auto-runs it
-                            // and opens whoer.net there.
-                            NovaProfileSession.PrepareResult.SUFFIX_FAILED ->
-                                NovaProfileSession.restartAppForProfile(
-                                    context, profile.id, "https://whoer.net"
-                                )
-                            NovaProfileSession.PrepareResult.OK ->
-                                context.startActivity(
-                                    BrowserActivity.intent(
-                                        context,
-                                        launchSource = AppLauncher,
-                                        queryExtra = "https://whoer.net"
-                                    )
-                                )
-                        }
-                    }
-                },
+                // Opens whoer.net through the same launch path as
+                // the profile card's Launch button (fresh tab,
+                // proxy and fingerprint applied). Starting the
+                // browser activity directly here left the existing
+                // browser instance showing a blank tab instead.
+                onClick = onCheckWhoer,
                 colors = ButtonDefaults.buttonColors(containerColor = GoGreen),
                 shape = RoundedCornerShape(28.dp),
                 modifier = Modifier.fillMaxWidth().height(48.dp)
