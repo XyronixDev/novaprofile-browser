@@ -36,10 +36,12 @@ class ThreatProtectionSettingsTitle @Inject constructor(
         return SettingsListItem(context).apply {
             setLeadingIconResource(R.drawable.radar_color_24)
             setPrimaryText(context.getString(R.string.threatProtectionTitle))
+            setStatus(com.novaprofiles.app.util.NovaProtections.isThreatEnabled(context))
             setOnClickListener {
-                globalActivityStarter.start(this.context, ThreatProtectionSettingsNoParams, null)
+                val enabled = !com.novaprofiles.app.util.NovaProtections.isThreatEnabled(context)
+                com.novaprofiles.app.util.NovaProtections.setThreatEnabled(context, enabled)
+                setStatus(enabled)
             }
-            setStatus(true)
         }
     }
 }
