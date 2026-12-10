@@ -54,6 +54,13 @@ object NovaProfileSession {
 
     enum class PrepareResult { OK, PROXY_FAILED, SUFFIX_FAILED }
 
+    // Last proxy that passed the launch health gate, and when.
+    @Volatile
+    private var lastHealthyKey: String? = null
+
+    @Volatile
+    private var lastHealthyAt: Long = 0
+
     /** The profile whose tabs are stored in the browser's tab list. */
     fun lastTabProfileId(context: Context): Long? {
         val id = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -252,8 +259,41 @@ object NovaProfileSession {
                 if (cont.isActive) cont.resume(ok)
             }
         }
-        val needsProxy = profile.proxyMode != "NONE" && profile.proxyHost.isNotBlank()
-        if (needsProxy && !applied) return PrepareResult.PROXY_FAILED
+        val needsProxy = profile.proxyMode != "NONE"
+        if (needsProxy && !applied) {
+            // Kill switch: never leave a previous clear or a
+            // half-applied override behind a failed launch.
+            suspendCancellableCoroutine { cont ->
+                ProxyHelper.applyDeadEnd(ContextCompat.getMainExecutor(context)) {
+                    if (cont.isActive) cont.resume(Unit)
+                }
+            }
+            return PrepareResult.PROXY_FAILED
+        }
+        // Kill switch launch gate: a configured proxy must prove
+        // it carries traffic before the browser opens. A dead
+        // server or an exhausted quota blocks the launch instead
+        // of opening a browser that might fall back to the real
+        // IP. A proxy that just passed is trusted for 90 seconds
+        // so quick relaunches stay instant.
+        if (needsProxy) {
+            val key = "${profile.proxyHost}:${profile.proxyPort}"
+            val fresh = lastHealthyKey == key &&
+                System.currentTimeMillis() - lastHealthyAt < 90_000
+            if (!fresh) {
+                if (ProxyHelper.healthCheck(profile)) {
+                    lastHealthyKey = key
+                    lastHealthyAt = System.currentTimeMillis()
+                } else {
+                    suspendCancellableCoroutine { cont ->
+                        ProxyHelper.applyDeadEnd(ContextCompat.getMainExecutor(context)) {
+                            if (cont.isActive) cont.resume(Unit)
+                        }
+                    }
+                    return PrepareResult.PROXY_FAILED
+                }
+            }
+        }
         if (!suffixOk) return PrepareResult.SUFFIX_FAILED
         setRunningProfile(context, profile)
         // v2.8.20: a successful prepare proves the restart worked — a
