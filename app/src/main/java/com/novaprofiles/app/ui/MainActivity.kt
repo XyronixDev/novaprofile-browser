@@ -675,69 +675,71 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
      */
     fun runProfile(p: Profile, query: String? = null) {
         launchFailedId = null
-        // The browser must open immediately on tap. The proxy location
-        // re-sync is a network call through the proxy (seconds on a slow
-        // one) and must never block the launch — refresh it in the
-        // background for the next launch instead; this launch uses the
-        // stored (already tested) values.
         syncingIds = syncingIds + p.id
-        if (p.proxyMode != "NONE" &&
-            (p.timezoneMode == "IP" || p.geoMode == "IP")
-        ) {
-            val savedEntry = proxyStore.proxies.value.firstOrNull {
-                it.host == p.proxyHost && it.port == p.proxyPort
-            }
-            val alreadySynced = savedEntry != null && savedEntry.ok &&
-                savedEntry.lastIp.isNotBlank() &&
-                savedEntry.lastTimezone.isNotBlank() &&
-                (p.timezoneMode != "IP" || savedEntry.lastTimezone == p.timezone)
-            if (!alreadySynced) {
-                scope.launch {
-                    try {
-                        val entry = ProxyEntry(
-                            name = p.name,
-                            mode = p.proxyMode, host = p.proxyHost,
-                            port = p.proxyPort, user = p.proxyUser,
-                            pass = p.proxyPass
-                        )
-                        val loc = proxyStore.resolveLocation(entry)
-                        if (loc != null) {
-                            val updated = p.copy(
-                                timezone = if (p.timezoneMode == "IP") loc.timezone else p.timezone,
-                                latitude = if (p.geoMode == "IP" && loc.lat != 0.0) loc.lat else p.latitude,
-                                longitude = if (p.geoMode == "IP" && loc.lon != 0.0) loc.lon else p.longitude
-                            )
-                            vm.updateNow(updated)
-                            val saved = proxyStore.proxies.value.firstOrNull {
-                                it.host == p.proxyHost && it.port == p.proxyPort
-                            }
-                            if (saved != null) {
-                                proxyStore.update(
-                                    saved.copy(
-                                        lastIp = loc.ip, lastTimezone = loc.timezone,
-                                        lastLat = loc.lat, lastLon = loc.lon, ok = true
-                                    )
-                                )
-                            }
-                        }
-                    } catch (e: Exception) {
-                        // Background refresh only — a failure here must
-                        // not touch the launch already in flight.
-                    }
-                }
-            }
-        }
         scope.launch {
             try {
+                var toLaunch = p
+                // A profile that follows the proxy IP must launch with
+                // the proxy's current timezone and coordinates. When
+                // the stored values are stale or still "Auto", resolve
+                // them BEFORE launching: launching first and refreshing
+                // in the background would run this session with the
+                // device timezone and leak it on the first page. An
+                // already-synced profile skips the network call and
+                // opens immediately.
+                if (p.proxyMode != "NONE" &&
+                    (p.timezoneMode == "IP" || p.geoMode == "IP")
+                ) {
+                    val savedEntry = proxyStore.proxies.value.firstOrNull {
+                        it.host == p.proxyHost && it.port == p.proxyPort
+                    }
+                    val alreadySynced = savedEntry != null && savedEntry.ok &&
+                        savedEntry.lastIp.isNotBlank() &&
+                        savedEntry.lastTimezone.isNotBlank() &&
+                        (p.timezoneMode != "IP" || savedEntry.lastTimezone == p.timezone)
+                    if (!alreadySynced) {
+                        try {
+                            val entry = ProxyEntry(
+                                name = p.name,
+                                mode = p.proxyMode, host = p.proxyHost,
+                                port = p.proxyPort, user = p.proxyUser,
+                                pass = p.proxyPass
+                            )
+                            val loc = proxyStore.resolveLocation(entry)
+                            if (loc != null) {
+                                toLaunch = p.copy(
+                                    timezone = if (p.timezoneMode == "IP") loc.timezone else p.timezone,
+                                    latitude = if (p.geoMode == "IP" && loc.lat != 0.0) loc.lat else p.latitude,
+                                    longitude = if (p.geoMode == "IP" && loc.lon != 0.0) loc.lon else p.longitude
+                                )
+                                vm.updateNow(toLaunch)
+                                val saved = proxyStore.proxies.value.firstOrNull {
+                                    it.host == p.proxyHost && it.port == p.proxyPort
+                                }
+                                if (saved != null) {
+                                    proxyStore.update(
+                                        saved.copy(
+                                            lastIp = loc.ip, lastTimezone = loc.timezone,
+                                            lastLat = loc.lat, lastLon = loc.lon, ok = true
+                                        )
+                                    )
+                                }
+                            }
+                        } catch (e: Exception) {
+                            // A failed sync must not block the launch;
+                            // the stored values (and the country-zone
+                            // fallback in FingerprintJs) still apply.
+                        }
+                    }
+                }
                 // Direct profiles carry the detected connection
                 // timezone when it is known, so the run never uses
                 // the "Auto" placeholder. Detection already ran at
                 // startup, so this never waits on the network.
-                var toLaunch = p
                 if (p.proxyMode == "NONE" && p.timezoneMode == "IP") {
                     val tz = directInfo?.timezone.orEmpty()
-                    if (tz.isNotBlank() && tz != p.timezone) {
-                        toLaunch = p.copy(timezone = tz)
+                    if (tz.isNotBlank() && tz != toLaunch.timezone) {
+                        toLaunch = toLaunch.copy(timezone = tz)
                         vm.updateNow(toLaunch)
                     }
                 }
