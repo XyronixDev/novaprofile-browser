@@ -155,6 +155,7 @@ import com.duckduckgo.sync.api.setup.SyncUrlIdentifier
 import dev.zacsweers.metro.HasMemberInjections
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.launchIn
@@ -488,32 +489,29 @@ open class BrowserActivity : DuckDuckGoActivity() {
                     }
                     if (restored != null) {
                         NovaProfileSession.setRunningProfile(this, restored)
-                        // Wait for the proxy override to land before
-                        // onCreate returns and restored tabs start
-                        // loading — fire-and-forget here would let a
-                        // restored tab fetch its first page direct
-                        // and leak the real IP. The callback runs on
-                        // a background executor so awaiting it cannot
-                        // deadlock the main thread.
-                        val proxyLatch = java.util.concurrent.CountDownLatch(1)
-                        var proxyApplied = false
-                        ProxyHelper.apply(
-                            restored,
-                            java.util.concurrent.Executors.newSingleThreadExecutor(),
-                        ) { ok ->
-                            proxyApplied = ok
-                            proxyLatch.countDown()
-                        }
-                        val landed = proxyLatch.await(5, java.util.concurrent.TimeUnit.SECONDS)
-                        // Kill switch: if the override did not land
-                        // in time, restored tabs must fail closed
-                        // on a dead end, never load direct.
-                        if (!landed || !proxyApplied) {
-                            val deadLatch = java.util.concurrent.CountDownLatch(1)
-                            ProxyHelper.applyDeadEnd(
-                                java.util.concurrent.Executors.newSingleThreadExecutor(),
-                            ) { deadLatch.countDown() }
-                            deadLatch.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                        // Dead end first, then the real proxy: both
+                        // are queued on the main executor before
+                        // restored tabs are created, so a restored
+                        // tab can only ever load through the proxy
+                        // or fail closed. Never block the main
+                        // thread waiting for the override — Chromium
+                        // applies it on the UI thread, so a latch
+                        // await here deadlocks until its timeout
+                        // and the system kills the app as
+                        // unresponsive.
+                        if (restored.proxyMode != "NONE") {
+                            ProxyHelper.applyDeadEnd(ContextCompat.getMainExecutor(this)) {
+                                ProxyHelper.apply(
+                                    restored,
+                                    ContextCompat.getMainExecutor(this@BrowserActivity),
+                                ) { ok ->
+                                    if (ok) {
+                                        window.decorView.post { currentTab?.reloadTab() }
+                                    }
+                                }
+                            }
+                        } else {
+                            ProxyHelper.apply(restored, ContextCompat.getMainExecutor(this)) {}
                         }
                     }
                 } catch (e: Exception) {
@@ -788,52 +786,69 @@ open class BrowserActivity : DuckDuckGoActivity() {
     // finished) can never let a page reach the real IP.
     private var proxyWatchdogJob: Job? = null
 
+    // Set when the browser leaves the foreground; the next resume
+    // reloads the current tab once the proxy is back, because the
+    // tab may have errored against the dead end the home screen
+    // leaves behind.
+    private var browserWasStopped = false
+
     override fun onResume() {
         super.onResume()
         // Kill switch: returning to the browser reapplies the
-        // running profile's proxy before anything can load — the
-        // home screen leaves a dead end behind when a session
-        // ends, so without this the browser would stay blocked,
-        // and with a plain clear it could have loaded direct.
-        NovaProfileSession.currentProfile()?.let { profile ->
-            if (profile.proxyMode != "NONE") {
-                val latch = java.util.concurrent.CountDownLatch(1)
-                var applied = false
-                ProxyHelper.apply(
-                    profile,
-                    java.util.concurrent.Executors.newSingleThreadExecutor(),
-                ) { ok ->
-                    applied = ok
-                    latch.countDown()
-                }
-                val landed = latch.await(5, java.util.concurrent.TimeUnit.SECONDS)
-                if (!landed || !applied) {
-                    val deadLatch = java.util.concurrent.CountDownLatch(1)
-                    ProxyHelper.applyDeadEnd(
+        // running profile's proxy — the home screen leaves a dead
+        // end behind when a session ends, so without this the
+        // browser would stay blocked, and with a plain clear it
+        // could have loaded direct. The reapply waits on a
+        // background thread, never the main thread: Chromium
+        // applies the override on the UI thread, so blocking it
+        // deadlocks the callback and the system kills the app as
+        // unresponsive. Until the reapply lands, the dead end
+        // keeps every load fail-closed.
+        val runningProfile = NovaProfileSession.currentProfile()
+        if (runningProfile != null && runningProfile.proxyMode != "NONE") {
+            val profile = runningProfile
+            val reloadAfter = browserWasStopped
+            browserWasStopped = false
+            lifecycleScope.launch {
+                val applied = withContext(Dispatchers.IO) {
+                    val latch = java.util.concurrent.CountDownLatch(1)
+                    var ok = false
+                    ProxyHelper.apply(
+                        profile,
                         java.util.concurrent.Executors.newSingleThreadExecutor(),
-                    ) { deadLatch.countDown() }
-                    deadLatch.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                    ) { result ->
+                        ok = result
+                        latch.countDown()
+                    }
+                    latch.await(5, java.util.concurrent.TimeUnit.SECONDS) && ok
                 }
-                proxyWatchdogJob?.cancel()
-                proxyWatchdogJob = lifecycleScope.launch {
-                    var failures = 0
-                    while (true) {
-                        delay(30_000)
-                        if (ProxyHelper.healthCheck(profile)) {
-                            failures = 0
-                        } else {
-                            failures++
-                            if (failures >= 2) {
-                                ProxyHelper.applyDeadEnd(
-                                    ContextCompat.getMainExecutor(this@BrowserActivity)
-                                ) {}
-                                Toast.makeText(
-                                    this@BrowserActivity,
-                                    "Proxy disconnect ho gaya — real IP bachane ke liye connection band kar diya. Profile dobara Launch karo.",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                                break
-                            }
+                if (!applied) {
+                    ProxyHelper.applyDeadEnd(ContextCompat.getMainExecutor(this@BrowserActivity)) {}
+                }
+                consumePendingProfileHomeUrl()
+                if (applied && reloadAfter) {
+                    currentTab?.reloadTab()
+                }
+            }
+            proxyWatchdogJob?.cancel()
+            proxyWatchdogJob = lifecycleScope.launch {
+                var failures = 0
+                while (true) {
+                    delay(30_000)
+                    if (ProxyHelper.healthCheck(profile)) {
+                        failures = 0
+                    } else {
+                        failures++
+                        if (failures >= 2) {
+                            ProxyHelper.applyDeadEnd(
+                                ContextCompat.getMainExecutor(this@BrowserActivity)
+                            ) {}
+                            Toast.makeText(
+                                this@BrowserActivity,
+                                "Proxy disconnect ho gaya — real IP bachane ke liye connection band kar diya. Profile dobara Launch karo.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            break
                         }
                     }
                 }
@@ -841,7 +856,9 @@ open class BrowserActivity : DuckDuckGoActivity() {
         }
         appReturnPixelSender.fireIfNeeded(pendingLaunchSource ?: LaunchSourceValues.STANDARD)
         pendingLaunchSource = null
-        consumePendingProfileHomeUrl()
+        if (runningProfile == null || runningProfile.proxyMode == "NONE") {
+            consumePendingProfileHomeUrl()
+        }
     }
 
     override fun onPause() {
@@ -853,6 +870,7 @@ open class BrowserActivity : DuckDuckGoActivity() {
     }
 
     override fun onStop() {
+        browserWasStopped = true
         openMessageInNewTabJob?.cancel()
 
         super.onStop()
