@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -3083,14 +3085,18 @@ private fun SettingsScreen(
         WaveHeader {
             PremiumHeader(logoInCircle = true)
         }
+        // Content sits centered in the space between the header
+        // and the bottom nav, vertically and horizontally; it
+        // still scrolls on short screens.
+        BoxWithConstraints(modifier = Modifier.weight(1f)) {
         Column(
             modifier = Modifier
-                .weight(1f)
                 .verticalScroll(scroll)
+                .heightIn(min = maxHeight)
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(Modifier.height(2.dp))
             Box(
                 modifier = Modifier
                     .size(90.dp)
@@ -3176,7 +3182,7 @@ private fun SettingsScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
+        }
         }
         PremiumBottomNav(
             selected = HomeRoute.SETTINGS,
