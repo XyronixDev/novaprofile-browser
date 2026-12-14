@@ -26,6 +26,26 @@ object ServiceWorkerSpoof {
 
     private const val MAX_SCRIPT_BYTES = 5 * 1024 * 1024
 
+    // Android has no Authenticator.getDefault(), so one
+    // delegating Authenticator is installed once and answers
+    // only while a worker fetch is in flight (host-checked).
+    @Volatile
+    private var activeAuth: Pair<String, PasswordAuthentication>? = null
+
+    @Volatile
+    private var authenticatorInstalled = false
+
+    private fun ensureAuthenticator() {
+        if (authenticatorInstalled) return
+        authenticatorInstalled = true
+        Authenticator.setDefault(object : Authenticator() {
+            override fun getPasswordAuthentication(): PasswordAuthentication? {
+                val active = activeAuth ?: return null
+                return if (requestingHost == active.first) active.second else null
+            }
+        })
+    }
+
     fun intercept(request: WebResourceRequest): WebResourceResponse? {
         val profile = NovaProfileSession.currentProfile() ?: return null
         if (request.method != "GET") return null
@@ -34,15 +54,12 @@ object ServiceWorkerSpoof {
         if (dest != "serviceworker") return null
         val url = request.url?.toString() ?: return null
         if (!url.startsWith("http://") && !url.startsWith("https://")) return null
-        val previousAuthenticator = Authenticator.getDefault()
         return try {
             fetchAndPrepend(url, request, profile)
         } catch (e: Exception) {
             null
         } finally {
-            // The SOCKS5 Authenticator is process-wide; hand the
-            // previous one back so nothing else inherits ours.
-            Authenticator.setDefault(previousAuthenticator)
+            activeAuth = null
         }
     }
 
@@ -98,20 +115,10 @@ object ServiceWorkerSpoof {
         val type = if (profile.proxyMode == "SOCKS5") Proxy.Type.SOCKS else Proxy.Type.HTTP
         val proxy = Proxy(type, InetSocketAddress(profile.proxyHost, profile.proxyPort))
         if (profile.proxyMode == "SOCKS5" && profile.proxyUser.isNotBlank()) {
-            // SOCKS5 credentials travel through the process-wide
-            // Authenticator; answer only for this profile's proxy.
-            val host = profile.proxyHost
-            val user = profile.proxyUser
-            val pass = profile.proxyPass
-            Authenticator.setDefault(object : Authenticator() {
-                override fun getPasswordAuthentication(): PasswordAuthentication? {
-                    return if (requestingHost == host) {
-                        PasswordAuthentication(user, pass.toCharArray())
-                    } else {
-                        null
-                    }
-                }
-            })
+            ensureAuthenticator()
+            activeAuth = profile.proxyHost to PasswordAuthentication(
+                profile.proxyUser, profile.proxyPass.toCharArray()
+            )
         }
         return URL(url).openConnection(proxy) as HttpURLConnection
     }
