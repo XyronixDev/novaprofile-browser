@@ -153,6 +153,14 @@ class WebViewRequestInterceptor(
         val documentUrlString = documentUri.toString()
         val urlString = url.toString()
 
+        // Service worker scripts get the profile spoof prelude
+        // prepended, so the worker realm cannot read the real
+        // device. Runs before every other rule; a null result
+        // (not a worker script, or the fetch failed) falls
+        // through to the normal path.
+        com.novaprofiles.app.util.ServiceWorkerSpoof.intercept(request)
+            ?.let { return it }
+
         if (com.novaprofiles.app.util.NovaProtections.isThreatEnabled(context) && !checkMaliciousAfterHttpsUpgrade) {
             maliciousSiteBlockerWebViewIntegration.shouldIntercept(request, documentUri) { isMalicious ->
                 handleConfirmationCallback(isMalicious, webViewClientListener, url, documentUri, request.isForMainFrame)
