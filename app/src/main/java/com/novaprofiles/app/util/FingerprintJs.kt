@@ -104,6 +104,41 @@ object FingerprintJs {
         return Profile.countrySettings(code).language
     }
 
+    /**
+     * The spoof prelude for realms the document-start script never
+     * reaches (workers, service workers): navigator identity plus
+     * timezone, in one self-contained snippet.
+     */
+    fun realmPrelude(profile: Profile): String {
+        val ua = NovaProfileSession.syncedUserAgent(profile)
+        val effLanguage = effectiveLanguage(profile)
+        val langBase = effLanguage.substringBefore('-')
+        val langChain = listOf(effLanguage, langBase, "en-US", "en").distinct()
+            .joinToString(", ") { jsString(it) }
+        val effectiveTz = effectiveTimezone(profile)
+        val tz = if (effectiveTz != "Auto") {
+            val off = -java.util.TimeZone.getTimeZone(effectiveTz)
+                .getOffset(System.currentTimeMillis()) / 60000
+            "Date.prototype.getTimezoneOffset=function(){return $off;};" +
+                "try{var _ro=Intl.DateTimeFormat.prototype.resolvedOptions;Intl.DateTimeFormat.prototype.resolvedOptions=function(){var o=_ro.apply(this,arguments);o.timeZone=${jsString(effectiveTz)};return o;};}catch(e){}"
+        } else ""
+        return "try{var _d=function(o,p,v){try{Object.defineProperty(o,p,{get:function(){return v;},configurable:true});}catch(e){}};" +
+            "_d(navigator,'hardwareConcurrency',${profile.hardwareConcurrency});" +
+            "_d(navigator,'deviceMemory',${profile.deviceMemory});" +
+            "_d(navigator,'language',${jsString(effLanguage)});" +
+            "_d(navigator,'languages',[$langChain]);" +
+            "_d(navigator,'userAgent',${jsString(ua)});" +
+            "_d(navigator,'platform',${jsString(Profile.osPlatform(profile.os))});" +
+            "_d(navigator,'webdriver',false);" +
+            "_d(navigator,'vendor','Google Inc.');" +
+            tz +
+            "try{self.RTCPeerConnection=function(){throw new Error('WebRTC is disabled for this profile');};}catch(e){}" +
+            "}catch(e){}"
+    }
+
+    /** Prelude prepended to service worker scripts. */
+    fun serviceWorkerPrelude(profile: Profile): String = realmPrelude(profile)
+
     fun build(profile: Profile, display: DisplayInfo): String {
         val sb = StringBuilder()
         sb.append("(function(){\n")
@@ -145,8 +180,7 @@ object FingerprintJs {
         if (profile.doNotTrack) {
             sb.append("def(nav, 'doNotTrack', '1');\n")
         }
-        val ua = if (profile.userAgent.isNotBlank()) profile.userAgent
-        else Profile.defaultUserAgent(profile.userAgentPreset)
+        val ua = NovaProfileSession.syncedUserAgent(profile)
         sb.append("def(nav, 'userAgent', ${jsString(ua)});\n")
         // v2.6: platform follows the profile OS (Android/Windows/macOS/Linux).
         sb.append("def(nav, 'platform', ${jsString(Profile.osPlatform(profile.os))});\n")
@@ -672,25 +706,7 @@ object FingerprintJs {
         // every worker starts with the same spoofs, then loads
         // the page's own script. Workers are same-origin by
         // spec, so the import always resolves.
-        val workerTz = if (effectiveTz != "Auto") {
-            val off = -java.util.TimeZone.getTimeZone(effectiveTz)
-                .getOffset(System.currentTimeMillis()) / 60000
-            "Date.prototype.getTimezoneOffset=function(){return $off;};" +
-                "try{var _ro=Intl.DateTimeFormat.prototype.resolvedOptions;Intl.DateTimeFormat.prototype.resolvedOptions=function(){var o=_ro.apply(this,arguments);o.timeZone=${jsString(effectiveTz)};return o;};}catch(e){}"
-        } else ""
-        val workerPrelude =
-            "try{var _d=function(o,p,v){try{Object.defineProperty(o,p,{get:function(){return v;},configurable:true});}catch(e){}};" +
-            "_d(navigator,'hardwareConcurrency',${profile.hardwareConcurrency});" +
-            "_d(navigator,'deviceMemory',${profile.deviceMemory});" +
-            "_d(navigator,'language',${jsString(effLanguage)});" +
-            "_d(navigator,'languages',[$langChain]);" +
-            "_d(navigator,'userAgent',${jsString(ua)});" +
-            "_d(navigator,'platform',${jsString(Profile.osPlatform(profile.os))});" +
-            "_d(navigator,'webdriver',false);" +
-            "_d(navigator,'vendor','Google Inc.');" +
-            workerTz +
-            "try{self.RTCPeerConnection=function(){throw new Error('WebRTC is disabled for this profile');};}catch(e){}" +
-            "}catch(e){}"
+        val workerPrelude = realmPrelude(profile)
         sb.append(
             """
             try {
