@@ -198,6 +198,7 @@ import com.duckduckgo.app.browser.mode.AppLauncher
 import com.novaprofiles.app.util.DirectConnection
 import com.novaprofiles.app.util.DirectInfo
 import com.novaprofiles.app.util.NovaProfileSession
+import com.novaprofiles.app.util.FingerprintConsistency
 import com.novaprofiles.app.util.ProxyHelper
 import kotlin.math.abs
 
@@ -3526,6 +3527,51 @@ private fun OverviewSection(draft: Profile, onDraft: (Profile) -> Unit) {
                         colors = ButtonDefaults.buttonColors(containerColor = GoGreen),
                         modifier = Modifier.fillMaxWidth()
     ) { Text("NEW FINGERPRINT") }
+    // One tap applies a real device's matching parts (model,
+    // screen, GPU, cores, memory) so the profile starts
+    // consistent instead of mixing phones.
+    DropDownField(
+        "Device Template",
+        Profile.DEVICE_TEMPLATES.map { it.name },
+        Profile.DEVICE_TEMPLATES.firstOrNull {
+            draft.userAgent.contains(it.model)
+        }?.name ?: "Custom"
+    ) { name ->
+        Profile.DEVICE_TEMPLATES.firstOrNull { it.name == name }?.let {
+            onDraft(Profile.applyTemplate(draft, it))
+        }
+    }
+    // Cross-field consistency: every readable value must tell
+    // the same story (timezone vs proxy country, GPU vs OS,
+    // WebRTC behind a proxy...). One tap applies every fix.
+    val consistencyIssues = FingerprintConsistency.check(draft)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White)
+            .border(1.dp, GoDivider, RoundedCornerShape(12.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text("Fingerprint Consistency", fontWeight = FontWeight.Bold)
+        if (consistencyIssues.isEmpty()) {
+            Text(
+                "All values agree ✓",
+                color = GoGreenDark,
+                fontWeight = FontWeight.Bold
+            )
+        } else {
+            consistencyIssues.forEach { issue ->
+                Text("• " + issue.text, color = GoGreyText, fontSize = 12.sp)
+            }
+            Button(
+                onClick = { onDraft(FingerprintConsistency.makeConsistent(draft)) },
+                colors = ButtonDefaults.buttonColors(containerColor = GoGreen),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("MAKE CONSISTENT") }
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
