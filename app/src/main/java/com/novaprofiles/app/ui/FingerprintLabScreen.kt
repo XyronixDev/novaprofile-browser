@@ -166,8 +166,8 @@ fun FingerprintLabScreen(
             LabRow(
                 "UA engine sync",
                 run {
-                    val uaMajor = Regex("Chrome/(\d+)").find(r.userAgent)
-                        ?.groupValues?.get(1)
+                    val uaMajor = r.userAgent.substringAfter("Chrome/", "")
+                        .takeWhile { it.isDigit() }.ifBlank { null }
                     val engine = EngineVersion.chromeMajor(context)
                     when {
                         uaMajor == null -> "No Chrome token in UA"
@@ -176,8 +176,8 @@ fun FingerprintLabScreen(
                     }
                 },
                 run {
-                    val uaMajor = Regex("Chrome/(\d+)").find(r.userAgent)
-                        ?.groupValues?.get(1)?.toIntOrNull()
+                    val uaMajor = r.userAgent.substringAfter("Chrome/", "")
+                        .takeWhile { it.isDigit() }.toIntOrNull()
                     val engine = EngineVersion.chromeMajor(context)
                     when {
                         uaMajor == null || engine == null -> "Info"
@@ -186,8 +186,8 @@ fun FingerprintLabScreen(
                     }
                 },
                 run {
-                    val uaMajor = Regex("Chrome/(\d+)").find(r.userAgent)
-                        ?.groupValues?.get(1)?.toIntOrNull()
+                    val uaMajor = r.userAgent.substringAfter("Chrome/", "")
+                        .takeWhile { it.isDigit() }.toIntOrNull()
                     val engine = EngineVersion.chromeMajor(context)
                     if (uaMajor == null || engine == null) null else uaMajor == engine
                 }
