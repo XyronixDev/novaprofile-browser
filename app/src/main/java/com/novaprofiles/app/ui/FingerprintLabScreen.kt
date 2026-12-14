@@ -61,7 +61,6 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Wifi
 import com.novaprofiles.app.data.Profile
 import com.novaprofiles.app.util.FingerprintJs
-import com.novaprofiles.app.util.NovaProfileSession
 import com.novaprofiles.app.util.EngineVersion
 import com.novaprofiles.app.util.FingerprintLab
 import com.novaprofiles.app.util.NovaProfileSession
