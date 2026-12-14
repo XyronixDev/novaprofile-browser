@@ -211,6 +211,62 @@ data class Profile(
             "Australia/Sydney", "UTC"
         )
 
+        /**
+         * A ready-made real device: model, CSS screen, GPU, cores
+         * and memory that belong together, so a profile starts
+         * consistent instead of mixing parts from different phones.
+         */
+        data class DeviceTemplate(
+            val name: String,
+            val model: String,
+            val screenWidth: Int,
+            val screenHeight: Int,
+            val webglVendor: String,
+            val webglRenderer: String,
+            val hardwareConcurrency: Int,
+            val deviceMemory: Int
+        )
+
+        val DEVICE_TEMPLATES = listOf(
+            DeviceTemplate("Pixel 8", "Pixel 8", 412, 915, "ARM", "Mali-G715", 8, 8),
+            DeviceTemplate("Pixel 7", "Pixel 7", 412, 915, "ARM", "Mali-G710", 8, 8),
+            DeviceTemplate(
+                "Galaxy S24", "SM-S921B", 360, 780,
+                "Qualcomm", "Adreno (TM) 750", 8, 8
+            ),
+            DeviceTemplate(
+                "Galaxy S23", "SM-S911B", 360, 780,
+                "Qualcomm", "Adreno (TM) 740", 8, 8
+            ),
+            DeviceTemplate(
+                "Galaxy A54", "SM-A546B", 360, 780, "ARM", "Mali-G68", 8, 8
+            ),
+            DeviceTemplate(
+                "Redmi Note 13", "23129RAA4G", 393, 873, "ARM", "Mali-G57", 8, 8
+            ),
+            DeviceTemplate(
+                "OnePlus 12", "CPH2581", 412, 905,
+                "Qualcomm", "Adreno (TM) 750", 8, 8
+            )
+        )
+
+        /** Apply a device template: OS, UA, screen, GPU, cores, memory. */
+        fun applyTemplate(p: Profile, template: DeviceTemplate): Profile {
+            return p.copy(
+                os = "Android",
+                userAgentPreset = "Chrome Android",
+                userAgent = "Mozilla/5.0 (Linux; Android 14; ${template.model}) " +
+                    "AppleWebKit/537.36 (KHTML, like Gecko) " +
+                    "Chrome/151.0.0.0 Mobile Safari/537.36",
+                screenWidth = template.screenWidth,
+                screenHeight = template.screenHeight,
+                webglVendor = template.webglVendor,
+                webglRenderer = template.webglRenderer,
+                hardwareConcurrency = template.hardwareConcurrency,
+                deviceMemory = template.deviceMemory
+            )
+        }
+
         /** GoLogin's "NEW FINGERPRINT": a fresh random hardware identity
          * for the same OS — resolution, memory, threads, WebGL, UA.
          * Name, folder, proxy, timezone and language stay untouched. */
