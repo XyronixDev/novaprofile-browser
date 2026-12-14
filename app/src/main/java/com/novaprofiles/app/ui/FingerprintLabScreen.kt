@@ -61,6 +61,8 @@ import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Wifi
 import com.novaprofiles.app.data.Profile
 import com.novaprofiles.app.util.FingerprintJs
+import com.novaprofiles.app.util.NovaProfileSession
+import com.novaprofiles.app.util.EngineVersion
 import com.novaprofiles.app.util.FingerprintLab
 import com.novaprofiles.app.util.NovaProfileSession
 import kotlinx.coroutines.launch
@@ -131,6 +133,7 @@ fun FingerprintLabScreen(
         val wv = webView ?: return
         running = true
         result = null
+        NovaProfileSession.cacheEngineMajor(context)
         wv.evaluateJavascript(FingerprintJs.build(profile, displayInfo)) {
             wv.evaluateJavascript(FingerprintLab.script(), null)
         }
@@ -160,6 +163,56 @@ fun FingerprintLabScreen(
                 r.userAgent.ifBlank { "(empty)" },
                 if (r.userAgent != realUa) "Spoofed" else "Exposed",
                 r.userAgent != realUa
+            ),
+            LabRow(
+                "UA engine sync",
+                run {
+                    val uaMajor = Regex("Chrome/(\d+)").find(r.userAgent)
+                        ?.groupValues?.get(1)
+                    val engine = EngineVersion.chromeMajor(context)
+                    when {
+                        uaMajor == null -> "No Chrome token in UA"
+                        engine == null -> "Chrome $uaMajor (engine unknown)"
+                        else -> "Chrome $uaMajor = engine $engine"
+                    }
+                },
+                run {
+                    val uaMajor = Regex("Chrome/(\d+)").find(r.userAgent)
+                        ?.groupValues?.get(1)?.toIntOrNull()
+                    val engine = EngineVersion.chromeMajor(context)
+                    when {
+                        uaMajor == null || engine == null -> "Info"
+                        uaMajor == engine -> "Spoofed"
+                        else -> "Exposed"
+                    }
+                },
+                run {
+                    val uaMajor = Regex("Chrome/(\d+)").find(r.userAgent)
+                        ?.groupValues?.get(1)?.toIntOrNull()
+                    val engine = EngineVersion.chromeMajor(context)
+                    if (uaMajor == null || engine == null) null else uaMajor == engine
+                }
+            ),
+            LabRow(
+                "Service Worker",
+                "Spoof prelude on worker scripts",
+                "Info",
+                null
+            ),
+            LabRow(
+                "Consistency",
+                run {
+                    val n = com.novaprofiles.app.util.FingerprintConsistency
+                        .check(profile).size
+                    if (n == 0) "All values agree" else "$n mismatch(es)"
+                },
+                run {
+                    val n = com.novaprofiles.app.util.FingerprintConsistency
+                        .check(profile).size
+                    if (n == 0) "Spoofed" else "Exposed"
+                },
+                com.novaprofiles.app.util.FingerprintConsistency
+                    .check(profile).isEmpty()
             ),
             LabRow(
                 "Language",
