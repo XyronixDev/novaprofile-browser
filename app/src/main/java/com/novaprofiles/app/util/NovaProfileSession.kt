@@ -186,8 +186,19 @@ object NovaProfileSession {
     @Volatile
     private var cachedProfile: Profile? = null
 
+    @Volatile
+    private var cachedEngineMajor: Int? = null
+
+    fun engineMajor(): Int? = cachedEngineMajor
+
+    /** Cache the engine major without a running profile (lab). */
+    fun cacheEngineMajor(context: Context) {
+        cachedEngineMajor = EngineVersion.chromeMajor(context)
+    }
+
     fun setRunningProfile(context: Context, profile: Profile) {
         cachedProfile = profile
+        cachedEngineMajor = EngineVersion.chromeMajor(context)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putLong(KEY_RUNNING_PROFILE_ID, profile.id).apply()
     }
@@ -203,7 +214,18 @@ object NovaProfileSession {
      * else null (plain DDG UA stands).
      */
     fun profileUserAgent(): String? = cachedProfile?.let { p ->
-        p.userAgent.ifBlank { Profile.defaultUserAgent(p.userAgentPreset) }
+        syncedUserAgent(p)
+    }
+
+    /**
+     * The UA every surface must agree on: the profile UA with its
+     * Chrome version synced to the phone's real WebView engine, so
+     * the header, navigator.userAgent and the brand hints name the
+     * same browser the engine actually is.
+     */
+    fun syncedUserAgent(p: Profile): String {
+        val base = p.userAgent.ifBlank { Profile.defaultUserAgent(p.userAgentPreset) }
+        return EngineVersion.syncUa(base, cachedEngineMajor)
     }
 
     fun runningProfileId(context: Context): Long? {
