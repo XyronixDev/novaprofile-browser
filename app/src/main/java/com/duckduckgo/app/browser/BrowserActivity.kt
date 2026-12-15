@@ -229,6 +229,12 @@ open class BrowserActivity : DuckDuckGoActivity() {
     @Inject lateinit var modeSwitchRecreateSignal: ModeSwitchRecreateSignal
 
     @Inject
+    lateinit var novaHistoryRepository: com.duckduckgo.history.impl.HistoryRepository
+
+    @Inject
+    lateinit var novaSavedSitesRepository: com.duckduckgo.savedsites.api.SavedSitesRepository
+
+    @Inject
     lateinit var swipingTabsFeature: SwipingTabsFeatureProvider
 
     @Inject
@@ -536,6 +542,29 @@ open class BrowserActivity : DuckDuckGoActivity() {
             }
         }
 
+        // NovaProfile: per-profile history and bookmarks. The
+        // browser stores one shared set, so when the running
+        // profile differs from the one whose data the browser
+        // holds, swap in this profile's snapshot.
+        NovaProfileSession.currentProfile()?.let { profile ->
+            if (NovaProfileSession.isolatedProfileId(this) != profile.id) {
+                lifecycleScope.launch {
+                    try {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            com.novaprofiles.app.util.ProfileDataIsolation.restore(
+                                profile,
+                                novaHistoryRepository,
+                                novaSavedSitesRepository
+                            )
+                        }
+                        NovaProfileSession.setIsolatedProfileId(this@BrowserActivity, profile.id)
+                    } catch (e: Exception) {
+                        logcat(ERROR) { "NovaProfile isolation restore failed: ${e.message}" }
+                    }
+                }
+            }
+        }
+
         if (modeChangedSinceSave) {
             // remove restored VM and fragments
             viewModelStore.clear()
@@ -840,15 +869,33 @@ open class BrowserActivity : DuckDuckGoActivity() {
                     } else {
                         failures++
                         if (failures >= 2) {
-                            ProxyHelper.applyDeadEnd(
-                                ContextCompat.getMainExecutor(this@BrowserActivity)
-                            ) {}
-                            Toast.makeText(
-                                this@BrowserActivity,
-                                "Proxy disconnect ho gaya — real IP bachane ke liye connection band kar diya. Profile dobara Launch karo.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                            break
+                            // Rotation failover first: another
+                            // healthy proxy takes over and the tab
+                            // reloads on it. Only when no candidate
+                            // carries traffic does the kill switch
+                            // dead-end the browser.
+                            val next = NovaProfileSession.failoverToNextProxy(
+                                this@BrowserActivity
+                            )
+                            if (next != null) {
+                                failures = 0
+                                currentTab?.reloadTab()
+                                Toast.makeText(
+                                    this@BrowserActivity,
+                                    "Proxy failover: naya proxy lag gaya (${next.proxyCountry.ifBlank { next.proxyHost }}).",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            } else {
+                                ProxyHelper.applyDeadEnd(
+                                    ContextCompat.getMainExecutor(this@BrowserActivity)
+                                ) {}
+                                Toast.makeText(
+                                    this@BrowserActivity,
+                                    "Proxy disconnect ho gaya — real IP bachane ke liye connection band kar diya. Profile dobara Launch karo.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                break
+                            }
                         }
                     }
                 }
@@ -872,6 +919,28 @@ open class BrowserActivity : DuckDuckGoActivity() {
     override fun onStop() {
         browserWasStopped = true
         openMessageInNewTabJob?.cancel()
+        // NovaProfile: snapshot this profile's history and
+        // bookmarks so the next profile starts from its own set.
+        NovaProfileSession.currentProfile()?.let { profile ->
+            lifecycleScope.launch {
+                try {
+                    val (historyJson, bookmarksJson) =
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            com.novaprofiles.app.util.ProfileDataIsolation.snapshot(
+                                profile,
+                                novaHistoryRepository,
+                                novaSavedSitesRepository
+                            )
+                        }
+                    com.novaprofiles.app.data.ProfileRepository(
+                        com.novaprofiles.app.data.AppDatabase.getInstance(applicationContext)
+                            .profileDao()
+                    ).saveSnapshots(profile.id, historyJson, bookmarksJson)
+                } catch (e: Exception) {
+                    logcat(ERROR) { "NovaProfile isolation snapshot failed: ${e.message}" }
+                }
+            }
+        }
 
         super.onStop()
     }
