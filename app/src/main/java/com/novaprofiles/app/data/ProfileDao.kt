@@ -22,7 +22,7 @@ interface ProfileDao {
     @Query("SELECT DISTINCT folder FROM profiles WHERE deletedAt IS NULL ORDER BY folder ASC")
     fun getFolders(): Flow<List<String>>
 
-    @Query("SELECT * FROM profiles WHERE deletedAt IS NULL AND (name LIKE '%' || :q || '%' OR folder LIKE '%' || :q || '%') ORDER BY id ASC")
+    @Query("SELECT * FROM profiles WHERE deletedAt IS NULL AND (name LIKE '%' || :q || '%' OR folder LIKE '%' || :q || '%' OR tags LIKE '%' || :q || '%' OR proxyCountry LIKE '%' || :q || '%') ORDER BY id ASC")
     fun search(q: String): Flow<List<Profile>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
