@@ -652,6 +652,10 @@ open class BrowserActivity : DuckDuckGoActivity() {
                     if (NovaProfileSession.isTabsClearPending(this@BrowserActivity)) {
                         NovaProfileSession.setTabsClearPending(this@BrowserActivity, false)
                         if (tabs.isNotEmpty()) {
+                            // The clear can wipe the tab this launch's
+                            // URL (whoer/DNS/home) just opened; keep
+                            // the URL so the fresh seeded tab loads it.
+                            pendingProfileHomeUrl = intent.intentText ?: pendingProfileHomeUrl
                             viewModel.clearAllTabsForProfileSwitch()
                             return@collectLatest
                         }
@@ -882,7 +886,7 @@ open class BrowserActivity : DuckDuckGoActivity() {
                                 currentTab?.reloadTab()
                                 Toast.makeText(
                                     this@BrowserActivity,
-                                    "Proxy failover: naya proxy lag gaya (${next.proxyCountry.ifBlank { next.proxyHost }}).",
+                                    "Proxy failover: switched to ${next.proxyCountry.ifBlank { next.proxyHost }}.",
                                     Toast.LENGTH_LONG
                                 ).show()
                             } else {
@@ -891,7 +895,7 @@ open class BrowserActivity : DuckDuckGoActivity() {
                                 ) {}
                                 Toast.makeText(
                                     this@BrowserActivity,
-                                    "Proxy disconnect ho gaya — real IP bachane ke liye connection band kar diya. Profile dobara Launch karo.",
+                                    "Proxy disconnected. Connection blocked to protect your real IP. Launch the profile again.",
                                     Toast.LENGTH_LONG
                                 ).show()
                                 break
@@ -1395,6 +1399,12 @@ open class BrowserActivity : DuckDuckGoActivity() {
                 if (NovaProfileSession.isTabsClearPending(this)) {
                     NovaProfileSession.setTabsClearPending(this, false)
                     if (!it.isNullOrEmpty()) {
+                        // Same guard as the Flow path: the clear can
+                        // wipe the tab this launch's URL just opened
+                        // (whoer/DNS/home) — keep the URL so the
+                        // fresh seeded tab loads it instead of
+                        // leaving a blank browser.
+                        pendingProfileHomeUrl = intent.intentText ?: pendingProfileHomeUrl
                         viewModel.clearAllTabsForProfileSwitch()
                         return@observe
                     }
