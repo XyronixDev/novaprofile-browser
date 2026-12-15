@@ -60,6 +60,13 @@ object ProfileExport {
         put("domStorage", p.domStorage)
         put("notes", p.notes)
         put("cookiesData", p.cookiesData)
+        // Batch 2: tags and the whoer badge travel with the
+        // profile. Rotation ids and history/bookmarks snapshots
+        // are device-local (they name this phone's saved proxies
+        // and browsing traces), so they stay out of exports.
+        put("tags", p.tags)
+        put("lastWhoerScore", p.lastWhoerScore)
+        put("lastWhoerAt", p.lastWhoerAt)
     }
 
     private fun profileFromJson(o: JSONObject): Profile = Profile(
@@ -102,7 +109,10 @@ object ProfileExport {
         saveBookmarks = o.optBoolean("saveBookmarks", true),
         domStorage = o.optBoolean("domStorage", true),
         notes = o.optString("notes", ""),
-        cookiesData = o.optString("cookiesData", "")
+        cookiesData = o.optString("cookiesData", ""),
+        tags = o.optString("tags", ""),
+        lastWhoerScore = o.optInt("lastWhoerScore", -1),
+        lastWhoerAt = o.optLong("lastWhoerAt", 0)
     )
 
     fun export(profiles: List<Profile>, out: OutputStream) {
