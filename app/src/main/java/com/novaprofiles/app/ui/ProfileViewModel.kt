@@ -145,7 +145,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             val skipped = imported.size - n
             val addedProxies = proxyStore.addAll(proxies)
             importResult.value = "Imported $n profile(s) and $addedProxies prox${if (addedProxies == 1) "y" else "ies"}." +
-                if (skipped > 0) " $skipped skipped (25-profile limit)." else """
+                if (skipped > 0) " $skipped skipped (25-profile limit)." else ""
         } catch (e: Exception) {
             if (com.novaprofiles.app.util.BackupCrypto.isEncrypted(bytes)) {
                 onWrongPassword()
