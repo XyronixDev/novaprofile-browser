@@ -116,13 +116,62 @@ object FingerprintJs {
         val langChain = listOf(effLanguage, langBase, "en-US", "en").distinct()
             .joinToString(", ") { jsString(it) }
         val effectiveTz = effectiveTimezone(profile)
+        // The whole Date surface shifts together, exactly like the
+        // page script: a worker comparing getHours() against the
+        // Intl zone must see one timezone, not two.
         val tz = if (effectiveTz != "Auto") {
             val off = -java.util.TimeZone.getTimeZone(effectiveTz)
                 .getOffset(System.currentTimeMillis()) / 60000
-            "Date.prototype.getTimezoneOffset=function(){return $off;};" +
-                "try{var _ro=Intl.DateTimeFormat.prototype.resolvedOptions;Intl.DateTimeFormat.prototype.resolvedOptions=function(){var o=_ro.apply(this,arguments);o.timeZone=${jsString(effectiveTz)};return o;};}catch(e){}"
+            "try{var _ro=Intl.DateTimeFormat.prototype.resolvedOptions;" +
+                "Intl.DateTimeFormat.prototype.resolvedOptions=function(){var o=_ro.apply(this,arguments);o.timeZone=${jsString(effectiveTz)};return o;};" +
+                "Date.prototype.getTimezoneOffset=function(){return $off;};" +
+                "var _ts=(0 - $off)*60000;" +
+                "var _tp=function(n){return (n<10?'0':'')+n;};" +
+                "var _tg=function(){var m=$off;var s=m<=0?'+':'-';var a=Math.abs(m);return 'GMT'+s+_tp(Math.floor(a/60))+_tp(a%60);};" +
+                "var _tl=function(d){return new Date(d.getTime()+_ts);};" +
+                "var _td=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];" +
+                "var _tm=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];" +
+                "var _tds=function(l){return _td[l.getUTCDay()]+' '+_tm[l.getUTCMonth()]+' '+_tp(l.getUTCDate())+' '+l.getUTCFullYear();};" +
+                "var _tts=function(l){return _tp(l.getUTCHours())+':'+_tp(l.getUTCMinutes())+':'+_tp(l.getUTCSeconds());};" +
+                "Date.prototype.toString=function(){if(isNaN(this.getTime()))return 'Invalid Date';var l=_tl(this);return _tds(l)+' '+_tts(l)+' '+_tg()+' ('+${jsString(effectiveTz)}+')';};" +
+                "Date.prototype.toTimeString=function(){if(isNaN(this.getTime()))return 'Invalid Date';var l=_tl(this);return _tts(l)+' '+_tg()+' ('+${jsString(effectiveTz)}+')';};" +
+                "Date.prototype.getHours=function(){return _tl(this).getUTCHours();};" +
+                "Date.prototype.getMinutes=function(){return _tl(this).getUTCMinutes();};" +
+                "Date.prototype.getSeconds=function(){return _tl(this).getUTCSeconds();};" +
+                "Date.prototype.getMilliseconds=function(){return _tl(this).getUTCMilliseconds();};" +
+                "Date.prototype.getDate=function(){return _tl(this).getUTCDate();};" +
+                "Date.prototype.getDay=function(){return _tl(this).getUTCDay();};" +
+                "Date.prototype.getMonth=function(){return _tl(this).getUTCMonth();};" +
+                "Date.prototype.getFullYear=function(){return _tl(this).getUTCFullYear();};" +
+                "}catch(e){}"
         } else ""
-        return "try{var _d=function(o,p,v){try{Object.defineProperty(o,p,{get:function(){return v;},configurable:true});}catch(e){}};" +
+        // userAgentData in a worker realm comes from the engine,
+        // not the page metadata, so it is rebuilt from the same
+        // values the client hints carry.
+        val chromeMajor = Regex("""Chrome/(\d+)""").find(ua)?.groupValues?.get(1)
+        val uaData = if (chromeMajor != null) {
+            val platform = when (profile.os) {
+                "Android" -> "Android"
+                "Windows" -> "Windows"
+                "macOS" -> "macOS"
+                else -> "Linux"
+            }
+            val model = Regex("""Android [^;]+; ([^)]+)\)""").find(ua)
+                ?.groupValues?.get(1)?.substringBefore(" Build/")?.trim() ?: ""
+            val platformVersion = Regex("""Android (\d+(?:\.\d+)?)""").find(ua)
+                ?.groupValues?.get(1)?.let { "$it.0.0" } ?: ""
+            val arch = if (profile.os == "Android") "arm" else "x86"
+            val mobile = if (profile.os == "Android") "true" else "false"
+            "try{var _brands=[{brand:'Chromium',version:'$chromeMajor'},{brand:'Google Chrome',version:'$chromeMajor'},{brand:'Not?A_Brand',version:'24'}];" +
+                "var _full=[{brand:'Chromium',version:'$chromeMajor.0.0.0'},{brand:'Google Chrome',version:'$chromeMajor.0.0.0'},{brand:'Not?A_Brand',version:'24.0.0.0'}];" +
+                "var _uad={brands:_brands,mobile:$mobile,platform:${jsString(platform)}," +
+                "getHighEntropyValues:function(){return Promise.resolve({architecture:${jsString(arch)},bitness:'64',brands:_brands,fullVersionList:_full,mobile:$mobile,model:${jsString(model)},platform:${jsString(platform)},platformVersion:${jsString(platformVersion)},uaFullVersion:'$chromeMajor.0.0.0',wow64:false});}," +
+                "toJSON:function(){return {brands:_brands,mobile:$mobile,platform:${jsString(platform)}};}};" +
+                "_d(navigator,'userAgentData',_uad);}catch(e){}"
+        } else ""
+        // Every def lands on the instance and on its prototype:
+        // leak checks read the prototype getter directly.
+        return "try{var _d=function(o,p,v){try{Object.defineProperty(o,p,{get:function(){return v;},configurable:true});}catch(e){}try{var _pr=Object.getPrototypeOf(o);if(_pr)Object.defineProperty(_pr,p,{get:function(){return v;},configurable:true});}catch(e){}};" +
             "_d(navigator,'hardwareConcurrency',${profile.hardwareConcurrency});" +
             "_d(navigator,'deviceMemory',${profile.deviceMemory});" +
             "_d(navigator,'language',${jsString(effLanguage)});" +
@@ -131,8 +180,9 @@ object FingerprintJs {
             "_d(navigator,'platform',${jsString(Profile.osPlatform(profile.os))});" +
             "_d(navigator,'webdriver',false);" +
             "_d(navigator,'vendor','Google Inc.');" +
+            uaData +
             tz +
-            "try{self.RTCPeerConnection=function(){throw new Error('WebRTC is disabled for this profile');};}catch(e){}" +
+            "try{if(self.RTCPeerConnection)self.RTCPeerConnection=function(){throw new Error('WebRTC is disabled for this profile');};}catch(e){}" +
             "}catch(e){}"
     }
 
