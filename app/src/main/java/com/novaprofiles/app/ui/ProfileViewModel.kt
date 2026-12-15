@@ -72,53 +72,6 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     // after Room's first query.
     suspend fun getProfile(id: Long): Profile? = repo.getById(id)
 
-    /**
-     * Bulk create: [count] profiles with random fingerprints and
-     * rotating device templates. Saved proxies are assigned
-     * round-robin when [assignProxies] is on. Stops at the
-     * 25-profile cap.
-     */
-    fun bulkCreate(
-        count: Int,
-        assignProxies: Boolean,
-        savedProxies: List<com.novaprofiles.app.util.ProxyEntry>
-    ) = viewModelScope.launch {
-        val existing = profiles.value
-        val room = (25 - existing.size).coerceAtLeast(0)
-        val toCreate = count.coerceAtMost(room)
-        val templates = Profile.DEVICE_TEMPLATES
-        val base = existing.size
-        for (i in 0 until toCreate) {
-            var p = Profile.randomFingerprint(
-                Profile(name = "Profile ${base + i + 1}")
-            )
-            p = Profile.applyTemplate(p, templates[i % templates.size])
-            if (assignProxies && savedProxies.isNotEmpty()) {
-                val entry = savedProxies[i % savedProxies.size]
-                val token = entry.country.substringBefore(" \u2022").trim()
-                val code = if (token.length == 2 && token.all { it.isLetter() }) {
-                    token.uppercase()
-                } else {
-                    ""
-                }
-                val cs = if (code.isNotEmpty()) Profile.countrySettings(code) else null
-                p = p.copy(
-                    proxyMode = entry.mode,
-                    proxyHost = entry.host,
-                    proxyPort = entry.port,
-                    proxyUser = entry.user,
-                    proxyPass = entry.pass,
-                    proxyCountry = code,
-                    timezone = entry.lastTimezone.ifBlank { p.timezone },
-                    language = cs?.language ?: p.language,
-                    latitude = if (entry.lastLat != 0.0) entry.lastLat else p.latitude,
-                    longitude = if (entry.lastLon != 0.0) entry.lastLon else p.longitude
-                )
-            }
-            repo.create(p)
-        }
-    }
-
     fun duplicate(profile: Profile) = viewModelScope.launch {
         repo.duplicate(profile)
     }
@@ -141,7 +94,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
 
     fun exportAll(out: OutputStream, list: List<Profile>, destLabel: String? = null) = viewModelScope.launch {
         try {
-            withContext(Dispatchers.IO) { ProfileExport.export(list, out) }
+            withContext(Dispatchers.IO) { out.use { ProfileExport.export(list, it) } }
             exportResult.value = if (destLabel != null) "Exported ${list.size} profile(s) to $destLabel."
             else "Exported ${list.size} profile(s)."
         } catch (e: Exception) {
@@ -158,7 +111,9 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     ) = viewModelScope.launch {
         try {
             withContext(Dispatchers.IO) {
-                com.novaprofiles.app.util.ProfileExport.exportBackup(list, proxies, out, password)
+                out.use {
+                    com.novaprofiles.app.util.ProfileExport.exportBackup(list, proxies, it, password)
+                }
             }
             exportResult.value = if (destLabel != null) {
                 "Backup saved to $destLabel (${list.size} profiles, ${proxies.size} proxies)."
@@ -181,13 +136,16 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             val (imported, proxies) = withContext(Dispatchers.IO) {
                 com.novaprofiles.app.util.ProfileExport.importBackup(bytes, password)
             }
+            val room = (25 - profiles.value.size).coerceAtLeast(0)
             var n = 0
-            for (p in imported) {
+            for (p in imported.take(room)) {
                 repo.create(p)
                 n++
             }
+            val skipped = imported.size - n
             val addedProxies = proxyStore.addAll(proxies)
-            importResult.value = "Imported $n profile(s) and $addedProxies prox${if (addedProxies == 1) "y" else "ies"}."
+            importResult.value = "Imported $n profile(s) and $addedProxies prox${if (addedProxies == 1) "y" else "ies"}." +
+                if (skipped > 0) " $skipped skipped (25-profile limit)." else """
         } catch (e: Exception) {
             if (com.novaprofiles.app.util.BackupCrypto.isEncrypted(bytes)) {
                 onWrongPassword()
