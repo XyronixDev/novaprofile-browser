@@ -891,6 +891,9 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
                 onOpenSettings = { route = HomeRoute.SETTINGS },
                 proxyStore = proxyStore,
                 onAddProfile = { openAddForm() },
+                onBulkCreate = { count, assignProxies ->
+                    vm.bulkCreate(count, assignProxies, savedProxies)
+                },
                 noticeProfileId = launchFailedId,
                 noticeText = proxyCheck,
                 onDismissNotice = { vm.clearNotices(); launchFailedId = null },
@@ -1502,6 +1505,7 @@ private fun ProfilesScreen(
     onOpenSettings: () -> Unit,
     proxyStore: ProxyStore,
     onAddProfile: () -> Unit,
+    onBulkCreate: (Int, Boolean) -> Unit,
     onShowAbout: () -> Unit,
     noticeProfileId: Long? = null,
     noticeText: String? = null,
@@ -1510,6 +1514,11 @@ private fun ProfilesScreen(
     onRetryDirect: () -> Unit = {}
 ) {
     var filterOpen by remember { mutableStateOf(false) }
+    var bulkOpen by remember { mutableStateOf(false) }
+    var bulkAssignProxies by remember { mutableStateOf(true) }
+    val allTags = profiles.flatMap {
+        it.tags.split(",").map { t -> t.trim() }.filter { t -> t.isNotEmpty() }
+    }.distinct().sorted()
     val shown = profiles.filter {
         when (filter) {
             ProfileFilter.ALL -> true
@@ -1600,6 +1609,31 @@ private fun ProfilesScreen(
                                 }
                             }
                         }
+                        if (allTags.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                for (tag in allTags) {
+                                    val selected = query.equals(tag, ignoreCase = true)
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(if (selected) GoGreen else Color.White)
+                                            .clickable { onQuery(if (selected) "" else tag) }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            "#$tag",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) Color.White else GoGreenDark,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         if (filter != ProfileFilter.ALL) {
                             Text(
                                 when (filter) {
@@ -1685,6 +1719,33 @@ private fun ProfilesScreen(
                                         }
                                     }
                                 }
+                                item {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(Color.White)
+                                            .clickable { bulkOpen = true }
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Filled.Add, null, tint = GoGreen, modifier = Modifier.size(22.dp))
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                "Create multiple profiles",
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.sp,
+                                                color = GoTitle
+                                            )
+                                            Text(
+                                                "Bulk create with random fingerprints",
+                                                color = GoGreyText,
+                                                fontSize = 11.sp
+                                            )
+                                        }
+                                    }
+                                }
                                 item { Spacer(Modifier.height(8.dp)) }
                             }
                         }
@@ -1700,6 +1761,46 @@ private fun ProfilesScreen(
                     )
                 }
             }
+        }
+        if (bulkOpen) {
+            AlertDialog(
+                onDismissRequest = { bulkOpen = false },
+                title = { Text("Create multiple profiles") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "How many profiles? Each gets a random fingerprint and a rotating device template.",
+                            fontSize = 13.sp
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clickable { bulkAssignProxies = !bulkAssignProxies }
+                        ) {
+                            Checkbox(
+                                checked = bulkAssignProxies,
+                                onCheckedChange = { bulkAssignProxies = it }
+                            )
+                            Text("Assign saved proxies in rotation", fontSize = 13.sp)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (count in listOf(3, 5, 10)) {
+                                Button(
+                                    onClick = {
+                                        bulkOpen = false
+                                        onBulkCreate(count, bulkAssignProxies)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = GoGreen)
+                                ) {
+                                    Text("$count")
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { bulkOpen = false }) { Text("Cancel") }
+                }
+            )
         }
         PremiumBottomNav(
             selected = HomeRoute.PROFILES,
@@ -1796,6 +1897,41 @@ private fun ProfileCard(
                                 )
                             }
                         }
+                        if (profile.lastWhoerScore >= 0) {
+                            Spacer(Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        when {
+                                            profile.lastWhoerScore >= 90 -> Color(0xFFD9F2E5)
+                                            profile.lastWhoerScore >= 70 -> Color(0xFFFFF3D6)
+                                            else -> Color(0xFFFDE3E3)
+                                        }
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    "Whoer ${profile.lastWhoerScore}%",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = GoTitle,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                    if (profile.tags.isNotBlank()) {
+                        Text(
+                            profile.tags.split(",").map { it.trim() }
+                                .filter { it.isNotEmpty() }
+                                .joinToString("  ") { "#$it" },
+                            fontSize = 10.sp,
+                            color = GoGreenDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     Spacer(Modifier.height(2.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2196,6 +2332,62 @@ private fun AddEditFormScreen(
                         onClick = onOpenProxyPicker
                     )
                     countryStatus?.let { Text(it, color = GoGreyText, fontSize = 13.sp) }
+                    // Proxy rotation: pick saved proxies to rotate
+                    // through. Launch takes the first healthy one
+                    // from the stored position; a mid-session death
+                    // fails over to the next.
+                    val rotationProxies = proxyStore.proxies.collectAsState().value
+                    if (rotationProxies.isNotEmpty()) {
+                        val selectedIds = draft.rotationProxyIds
+                            .split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                        Text(
+                            "Proxy rotation (${selectedIds.size} selected)",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = GoTitle
+                        )
+                        Text(
+                            "Launch uses the first working proxy; if it dies mid-session the next one takes over automatically.",
+                            fontSize = 11.sp,
+                            color = GoGreyText
+                        )
+                        for (entry in rotationProxies) {
+                            val checked = entry.id in selectedIds
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        val next = if (checked) {
+                                            selectedIds - entry.id
+                                        } else {
+                                            selectedIds + entry.id
+                                        }
+                                        onDraft(draft.copy(rotationProxyIds = next.joinToString(",")))
+                                    }
+                                    .padding(vertical = 2.dp)
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { on ->
+                                        val next = if (on) {
+                                            selectedIds + entry.id
+                                        } else {
+                                            selectedIds - entry.id
+                                        }
+                                        onDraft(draft.copy(rotationProxyIds = next.joinToString(",")))
+                                    }
+                                )
+                                Text(
+                                    "${entry.name} • ${entry.host}:${entry.port}",
+                                    fontSize = 12.sp,
+                                    color = GoTitle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                     // Extended settings.
                     SectionHeader(
                         icon = { Icon(Icons.Filled.Settings, null, tint = GoGreen, modifier = Modifier.size(20.dp)) },
@@ -3527,6 +3719,26 @@ private fun OverviewSection(draft: Profile, onDraft: (Profile) -> Unit) {
                         colors = ButtonDefaults.buttonColors(containerColor = GoGreen),
                         modifier = Modifier.fillMaxWidth()
     ) { Text("NEW FINGERPRINT") }
+    Text("Tags", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = GoTitle)
+    OutlinedTextField(
+        value = draft.tags,
+        onValueChange = { onDraft(draft.copy(tags = it)) },
+        placeholder = { Text("e.g. usa, shop, warm", color = GoGreyText, fontSize = 11.sp) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = Color.White,
+            unfocusedContainerColor = Color.White,
+            focusedBorderColor = GoGreen,
+            unfocusedBorderColor = Color.Transparent
+        )
+    )
+    Text(
+        "Comma separated. Tags show on the profile card and filter the list.",
+        fontSize = 11.sp,
+        color = GoGreyText
+    )
     // One tap applies a real device's matching parts (model,
     // screen, GPU, cores, memory) so the profile starts
     // consistent instead of mixing phones.
