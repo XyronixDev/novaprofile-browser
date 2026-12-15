@@ -39,6 +39,7 @@ object NovaProfileSession {
     private const val KEY_PENDING_SUFFIX_PROFILE_ID = "pending_suffix_profile_id"
     private const val KEY_RESTARTED_PROFILE_ID = "restarted_profile_id"
     private const val KEY_LAST_SUFFIX_ERROR = "last_suffix_error"
+    private const val KEY_ISOLATED_PROFILE_ID = "isolated_profile_id"
 
     // v2.8.17: after a profile-switch restart, the fresh process
     // auto-runs the profile named here (plus an optional query, e.g.
@@ -60,6 +61,18 @@ object NovaProfileSession {
 
     @Volatile
     private var lastHealthyAt: Long = 0
+
+    /** Whose history/bookmarks the browser currently holds. */
+    fun isolatedProfileId(context: Context): Long? {
+        val id = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(KEY_ISOLATED_PROFILE_ID, -1L)
+        return if (id > 0) id else null
+    }
+
+    fun setIsolatedProfileId(context: Context, id: Long?) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(KEY_ISOLATED_PROFILE_ID, id ?: -1L).commit()
+    }
 
     /** The profile whose tabs are stored in the browser's tab list. */
     fun lastTabProfileId(context: Context): Long? {
@@ -273,15 +286,49 @@ object NovaProfileSession {
                 suffixOk = false
             }
         }
+        // Proxy rotation: when the profile carries a rotation
+        // list, the launch walks it from the stored index and
+        // takes the first proxy that proves it carries traffic.
+        // The winner becomes the profile's proxy (persisted), so
+        // the card, the fingerprint timezone and the watchdog all
+        // agree on one identity. No healthy candidate means the
+        // launch fails closed, exactly like a dead single proxy.
+        var effective = profile
+        val rotation = rotationCandidates(context, profile)
+        if (rotation.isNotEmpty()) {
+            var chosen: Profile? = null
+            var chosenIndex = -1
+            for (offset in rotation.indices) {
+                val idx = (profile.rotationIndex + offset) % rotation.size
+                val candidate = withProxyEntry(profile, rotation[idx])
+                if (ProxyHelper.healthCheck(candidate)) {
+                    chosen = candidate
+                    chosenIndex = idx
+                    break
+                }
+            }
+            if (chosen == null) {
+                suspendCancellableCoroutine { cont ->
+                    ProxyHelper.applyDeadEnd(ContextCompat.getMainExecutor(context)) {
+                        if (cont.isActive) cont.resume(Unit)
+                    }
+                }
+                return PrepareResult.PROXY_FAILED
+            }
+            effective = chosen.copy(rotationIndex = (chosenIndex + 1) % rotation.size)
+            lastHealthyKey = "${effective.proxyHost}:${effective.proxyPort}"
+            lastHealthyAt = System.currentTimeMillis()
+            persistProfile(context, effective)
+        }
         val applied = suspendCancellableCoroutine { cont ->
             ProxyHelper.apply(
-                profile,
+                effective,
                 ContextCompat.getMainExecutor(context)
             ) { ok ->
                 if (cont.isActive) cont.resume(ok)
             }
         }
-        val needsProxy = profile.proxyMode != "NONE"
+        val needsProxy = effective.proxyMode != "NONE"
         if (needsProxy && !applied) {
             // Kill switch: never leave a previous clear or a
             // half-applied override behind a failed launch.
@@ -299,11 +346,11 @@ object NovaProfileSession {
         // IP. A proxy that just passed is trusted for 90 seconds
         // so quick relaunches stay instant.
         if (needsProxy) {
-            val key = "${profile.proxyHost}:${profile.proxyPort}"
+            val key = "${effective.proxyHost}:${effective.proxyPort}"
             val fresh = lastHealthyKey == key &&
                 System.currentTimeMillis() - lastHealthyAt < 90_000
             if (!fresh) {
-                if (ProxyHelper.healthCheck(profile)) {
+                if (ProxyHelper.healthCheck(effective)) {
                     lastHealthyKey = key
                     lastHealthyAt = System.currentTimeMillis()
                 } else {
@@ -317,11 +364,119 @@ object NovaProfileSession {
             }
         }
         if (!suffixOk) return PrepareResult.SUFFIX_FAILED
-        setRunningProfile(context, profile)
+        setRunningProfile(context, effective)
         // v2.8.20: a successful prepare proves the restart worked — a
         // stale restarted marker must never block a later restart.
         setRestartedProfileId(context, null)
         setPendingSuffixProfileId(context, null)
         return PrepareResult.OK
+    }
+
+    /** Saved proxies the profile rotates through, in list order. */
+    fun rotationCandidates(context: Context, profile: Profile): List<ProxyEntry> {
+        if (profile.rotationProxyIds.isBlank()) return emptyList()
+        val ids = profile.rotationProxyIds.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        if (ids.isEmpty()) return emptyList()
+        val all = ProxyStore(context).proxies.value
+        return ids.mapNotNull { id -> all.firstOrNull { it.id == id } }
+    }
+
+    /** The profile as it would run on [entry] (same sync as the picker). */
+    fun withProxyEntry(profile: Profile, entry: ProxyEntry): Profile {
+        val token = entry.country.substringBefore(" \u2022").trim()
+        val code = if (token.length == 2 && token.all { it.isLetter() }) {
+            token.uppercase()
+        } else {
+            null
+        }
+        val cs = code?.let { Profile.countrySettings(it) }
+        return profile.copy(
+            proxyMode = entry.mode,
+            proxyHost = entry.host,
+            proxyPort = entry.port,
+            proxyUser = entry.user,
+            proxyPass = entry.pass,
+            proxyCountry = code ?: profile.proxyCountry,
+            timezone = if (profile.timezoneMode == "IP") {
+                entry.lastTimezone.ifBlank { profile.timezone }
+            } else {
+                profile.timezone
+            },
+            language = if (profile.languagesMode == "IP" && cs != null) {
+                cs.language
+            } else {
+                profile.language
+            },
+            latitude = if (profile.geoMode == "IP" && entry.lastLat != 0.0) {
+                entry.lastLat
+            } else {
+                profile.latitude
+            },
+            longitude = if (profile.geoMode == "IP" && entry.lastLon != 0.0) {
+                entry.lastLon
+            } else {
+                profile.longitude
+            }
+        )
+    }
+
+    private suspend fun persistProfile(context: Context, profile: Profile) {
+        try {
+            com.novaprofiles.app.data.AppDatabase.getInstance(context.applicationContext)
+                .profileDao().update(profile)
+        } catch (e: Exception) {
+            // The session still runs on the chosen proxy; only the
+            // stored row lags until the next save.
+        }
+    }
+
+    /**
+     * Watchdog failover: the running proxy died mid-session, so
+     * walk the rotation list for the next healthy proxy, apply
+     * it and make it the running identity. Returns the new
+     * profile, or null when no candidate carries traffic (the
+     * caller then dead-ends, fail-closed).
+     */
+    suspend fun failoverToNextProxy(context: Context): Profile? {
+        val current = currentProfile() ?: return null
+        val rotation = rotationCandidates(context, current)
+        if (rotation.size < 2) return null
+        for (offset in rotation.indices) {
+            val idx = (current.rotationIndex + offset) % rotation.size
+            val candidate = withProxyEntry(current, rotation[idx])
+            if (candidate.proxyHost == current.proxyHost &&
+                candidate.proxyPort == current.proxyPort
+            ) {
+                continue
+            }
+            if (!ProxyHelper.healthCheck(candidate)) continue
+            val effective = candidate.copy(rotationIndex = (idx + 1) % rotation.size)
+            val applied = suspendCancellableCoroutine { cont ->
+                ProxyHelper.apply(effective, ContextCompat.getMainExecutor(context)) { ok ->
+                    if (cont.isActive) cont.resume(ok)
+                }
+            }
+            if (!applied) continue
+            lastHealthyKey = "${effective.proxyHost}:${effective.proxyPort}"
+            lastHealthyAt = System.currentTimeMillis()
+            persistProfile(context, effective)
+            setRunningProfile(context, effective)
+            return effective
+        }
+        return null
+    }
+
+    /** Stores the whoer score a profile just earned, for its card. */
+    suspend fun recordWhoerScore(context: Context, score: Int) {
+        val profile = currentProfile() ?: return
+        if (score !in 0..100) return
+        try {
+            com.novaprofiles.app.data.ProfileRepository(
+                com.novaprofiles.app.data.AppDatabase.getInstance(context.applicationContext)
+                    .profileDao()
+            ).updateWhoerScore(profile.id, score)
+        } catch (e: Exception) {
+            // A missed badge update never breaks browsing.
+        }
     }
 }
