@@ -117,6 +117,19 @@ class ProxyStore(context: Context) {
     // entries (the phone showed 3x "Free IN 10"). Adding a host:port
     // that is already saved replaces it in place with the fresh test
     // result instead of appending a duplicate.
+    /** Merges backup proxies in, skipping host:port duplicates. */
+    fun addAll(entries: List<ProxyEntry>): Int {
+        val current = _proxies.value
+        val known = current.map { it.host to it.port }.toSet()
+        val fresh = entries.filter { (it.host to it.port) !in known && it.host.isNotBlank() }
+        if (fresh.isNotEmpty()) {
+            val merged = current + fresh
+            _proxies.value = merged
+            persist(merged)
+        }
+        return fresh.size
+    }
+
     fun add(entry: ProxyEntry) {
         val existing = _proxies.value.firstOrNull { it.host == entry.host && it.port == entry.port }
         if (existing != null) {
