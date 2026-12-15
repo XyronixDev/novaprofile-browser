@@ -826,6 +826,34 @@ class BrowserWebViewClient @Inject constructor(
         if (NovaAdBlocker.isEnabled(webView.context)) {
             webView.evaluateJavascript(NovaAdBlocker.cosmeticJs(), null)
         }
+        // NovaProfile: when a whoer check finishes, read the
+        // anonymity score off the page and store it on the
+        // profile so its card can show the last earned score.
+        // The page renders the score after load, so the read is
+        // delayed and retried once.
+        if (url != null && url.contains("whoer.net") &&
+            NovaProfileSession.currentProfile() != null
+        ) {
+            val scoreJs = "(function(){try{var t=document.body?document.body.innerText:'';" +
+                "var m=t.match(/Anonymity[^0-9]{0,40}(\\d{1,3})\\s*%/i)||t.match(/(\\d{1,3})\\s*%/);" +
+                "return m?m[1]:'';}catch(e){return '';}})()"
+            val readScore = { delayMs: Long ->
+                webView.postDelayed({
+                    webView.evaluateJavascript(scoreJs) { raw ->
+                        val score = raw?.trim('\"')?.toIntOrNull()
+                        if (score != null) {
+                            kotlinx.coroutines.CoroutineScope(
+                                kotlinx.coroutines.Dispatchers.IO
+                            ).launch {
+                                NovaProfileSession.recordWhoerScore(webView.context, score)
+                            }
+                        }
+                    }
+                }, delayMs)
+            }
+            readScore(4000)
+            readScore(9000)
+        }
         url?.let { pageLoadTimeoutWatchdog.onFinished(it) }
 
         // WebView reports the outgoing page's progress for a never-committing (204) navigation, so this can't wait for the progress check below.
