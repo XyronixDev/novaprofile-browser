@@ -117,6 +117,7 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -471,6 +472,11 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
     val query by vm.query.collectAsState()
     val proxyCheck by vm.proxyCheckResult.collectAsState()
     val importResult by vm.importResult.collectAsState()
+    LaunchedEffect(importResult) {
+        if (importResult?.startsWith("Imported") == true) {
+            pendingImportBytes = null
+        }
+    }
     val exportResult by vm.exportResult.collectAsState()
 
     val ctx = LocalContext.current
@@ -496,6 +502,15 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
     // cached — Direct cards read their flag, country and IP from here.
     var directInfo by remember { mutableStateOf(DirectConnection.cached(ctx)) }
     var directDetecting by remember { mutableStateOf(false) }
+    // App lock: starts locked when a PIN is set; relocks after
+    // the app spends over a minute in the background.
+    var unlocked by remember {
+        mutableStateOf(!com.novaprofiles.app.util.AppLock.isEnabled(ctx))
+    }
+    var stoppedAt by remember { mutableStateOf(0L) }
+    var lockDialogOpen by remember { mutableStateOf(false) }
+    var exportDialogOpen by remember { mutableStateOf(false) }
+    var pendingImportBytes by remember { mutableStateOf<ByteArray?>(null) }
 
     fun refreshDirect() {
         if (directDetecting) return
@@ -513,6 +528,16 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
     val activity = ctx as ComponentActivity
     DisposableEffect(activity) {
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                stoppedAt = System.currentTimeMillis()
+            }
+            if (event == Lifecycle.Event.ON_START &&
+                com.novaprofiles.app.util.AppLock.isEnabled(ctx) &&
+                stoppedAt > 0 &&
+                System.currentTimeMillis() - stoppedAt > 60_000
+            ) {
+                unlocked = false
+            }
             if (event == Lifecycle.Event.ON_RESUME) {
                 // Kill switch: coming home ends the session, but a
                 // proxied session leaves a dead end behind, never a
@@ -532,32 +557,39 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
         onDispose { activity.lifecycle.removeObserver(observer) }
     }
 
+    var exportPassword by remember { mutableStateOf<String?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
         if (uri != null) {
             ctx.contentResolver.openOutputStream(uri)?.let { out ->
-                vm.exportAll(out, profiles)
+                vm.exportBackup(out, profiles, savedProxies, exportPassword)
             }
         }
+        exportPassword = null
     }
     // v2.8.39: export straight into NovaProfile/Novaprofiles.zip at the
     // phone's internal-storage root when All files access is granted;
     // otherwise fall back to the system save picker.
-    fun exportProfiles() {
+    fun exportProfiles(password: String?) {
+        val encrypted = !password.isNullOrEmpty()
         if (Environment.isExternalStorageManager()) {
             val dir = File(Environment.getExternalStorageDirectory(), "NovaProfile")
             dir.mkdirs()
-            val file = File(dir, "Novaprofiles.zip")
+            val name = if (encrypted) "Novaprofiles.novaprofile.enc" else "Novaprofiles.zip"
+            val file = File(dir, name)
             try {
                 FileOutputStream(file).use { out ->
-                    vm.exportAll(out, profiles, "NovaProfile/Novaprofiles.zip")
+                    vm.exportBackup(out, profiles, savedProxies, password, "NovaProfile/$name")
                 }
             } catch (e: Exception) {
                 Toast.makeText(ctx, "Export failed: ${e.message}", Toast.LENGTH_LONG).show()
             }
         } else {
-            exportLauncher.launch("Novaprofiles.zip")
+            exportPassword = password
+            exportLauncher.launch(
+                if (encrypted) "Novaprofiles.novaprofile.enc" else "Novaprofiles.zip"
+            )
         }
     }
 
@@ -566,7 +598,12 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
     ) { uri ->
         if (uri != null) {
             ctx.contentResolver.openInputStream(uri)?.let { input ->
-                vm.importFrom(input)
+                val bytes = input.readBytes()
+                if (com.novaprofiles.app.util.BackupCrypto.isEncrypted(bytes)) {
+                    pendingImportBytes = bytes
+                } else {
+                    vm.importBackup(bytes, null, proxyStore) {}
+                }
             }
         }
     }
@@ -830,6 +867,15 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
         }
     }
 
+    // App lock gate: nothing of the home screen shows until
+    // the PIN (or fingerprint) opens it.
+    if (!unlocked) {
+        LockScreen(
+            onUnlocked = { unlocked = true }
+        )
+        return
+    }
+
     if (autoRunProfileId != null && !autoRunDone) {
         Box(
             modifier = Modifier.fillMaxSize().background(GoContentBg),
@@ -850,6 +896,7 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
             profile = lp,
             onBack = { labProfile = null },
             onCheckWhoer = { runProfile(lp, "https://whoer.net") },
+            onOpenDnsCheck = { runProfile(lp, "https://dnsleaktest.com") },
             onOpenProfiles = { labProfile = null; route = HomeRoute.PROFILES },
             onOpenSettings = { labProfile = null; route = HomeRoute.SETTINGS },
             onAddProfile = { labProfile = null; openAddForm() },
@@ -926,7 +973,8 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
                 addEnabled = addEnabled
             )
             HomeRoute.SETTINGS -> SettingsScreen(
-                onExport = { exportProfiles() },
+                onExport = { exportDialogOpen = true },
+                onAppLock = { lockDialogOpen = true },
                 onImport = { importLauncher.launch(arrayOf("*/*")) },
                 onAbout = { showAbout = true },
                 notice = importResult ?: exportResult,
@@ -962,6 +1010,83 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
         AboutDialog(onDismiss = { showAbout = false })
     }
 
+    if (exportDialogOpen) {
+        var password by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { exportDialogOpen = false },
+            title = { Text("Export backup") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "The backup holds all profiles and saved proxies. Set a password to encrypt it, or leave it empty for a plain .zip.",
+                        fontSize = 13.sp
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Password (optional)") },
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        exportDialogOpen = false
+                        exportProfiles(password.ifBlank { null })
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = GoGreen)
+                ) { Text("Export") }
+            },
+            dismissButton = {
+                TextButton(onClick = { exportDialogOpen = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    pendingImportBytes?.let { bytes ->
+        var password by remember { mutableStateOf("") }
+        var wrong by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { pendingImportBytes = null },
+            title = { Text("Encrypted backup") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("This backup is password protected. Enter its password to import.", fontSize = 13.sp)
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it; wrong = false },
+                        label = { Text("Password") },
+                        singleLine = true,
+                        isError = wrong,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (wrong) {
+                        Text("Wrong password — try again.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.importBackup(bytes, password, proxyStore) { wrong = true }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = GoGreen)
+                ) { Text("Import") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImportBytes = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (lockDialogOpen) {
+        AppLockDialog(onDismiss = { lockDialogOpen = false })
+    }
+
     // v2.7.2: delete is permanent — one confirm, no trash step.
     pendingDelete?.let { p ->
         AlertDialog(
@@ -983,6 +1108,186 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
 }
 
 /** Rich About card — header, app row, 5 feature rows, mint banner, OK. */
+@Composable
+private fun LockScreen(onUnlocked: () -> Unit) {
+    val ctx = LocalContext.current
+    var pin by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf(false) }
+    val biometricReady = com.novaprofiles.app.util.AppLock.biometricEnabled(ctx) &&
+        com.novaprofiles.app.util.AppLock.biometricAvailable(ctx)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(GoContentBg)
+            .padding(horizontal = 32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(84.dp)
+                .clip(CircleShape)
+                .background(GoMintBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.Lock, null, tint = GoGreenDark, modifier = Modifier.size(42.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("NovaProfile is locked", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = GoTitle)
+        Spacer(Modifier.height(6.dp))
+        Text("Enter your PIN to continue", color = GoGreyText, fontSize = 13.sp)
+        Spacer(Modifier.height(18.dp))
+        OutlinedTextField(
+            value = pin,
+            onValueChange = { pin = it.filter { c -> c.isDigit() }.take(8); error = false },
+            label = { Text("PIN") },
+            singleLine = true,
+            isError = error,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword
+            ),
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (error) {
+            Spacer(Modifier.height(6.dp))
+            Text("Wrong PIN", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(14.dp))
+        Button(
+            onClick = {
+                if (com.novaprofiles.app.util.AppLock.verify(ctx, pin)) {
+                    onUnlocked()
+                } else {
+                    error = true
+                    pin = ""
+                }
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = GoGreen),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Unlock") }
+        if (biometricReady) {
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = {
+                    (ctx as? android.app.Activity)?.let { activity ->
+                        com.novaprofiles.app.util.AppLock.promptBiometric(
+                            activity,
+                            onSuccess = onUnlocked,
+                            onError = { }
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Use fingerprint") }
+        }
+    }
+}
+
+@Composable
+private fun AppLockDialog(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val enabled = com.novaprofiles.app.util.AppLock.isEnabled(ctx)
+    var pin by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var current by remember { mutableStateOf("") }
+    var biometric by remember {
+        mutableStateOf(com.novaprofiles.app.util.AppLock.biometricEnabled(ctx))
+    }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("App Lock") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (enabled) {
+                    Text("A PIN is set. Enter it to change or remove the lock.", fontSize = 13.sp)
+                    OutlinedTextField(
+                        value = current,
+                        onValueChange = { current = it.filter { c -> c.isDigit() }.take(8) },
+                        label = { Text("Current PIN") },
+                        singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword
+                        ),
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { pin = it.filter { c -> c.isDigit() }.take(8) },
+                    label = { Text(if (enabled) "New PIN (4-8 digits)" else "PIN (4-8 digits)") },
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword
+                    ),
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = confirm,
+                    onValueChange = { confirm = it.filter { c -> c.isDigit() }.take(8) },
+                    label = { Text("Confirm PIN") },
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword
+                    ),
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (com.novaprofiles.app.util.AppLock.biometricAvailable(ctx)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { biometric = !biometric }
+                    ) {
+                        Checkbox(checked = biometric, onCheckedChange = { biometric = it })
+                        Text("Also unlock with fingerprint", fontSize = 13.sp)
+                    }
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    when {
+                        enabled && !com.novaprofiles.app.util.AppLock.verify(ctx, current) ->
+                            error = "Current PIN is wrong."
+                        pin.length < 4 -> error = "PIN must be at least 4 digits."
+                        pin != confirm -> error = "PINs do not match."
+                        else -> {
+                            com.novaprofiles.app.util.AppLock.setPin(ctx, pin)
+                            com.novaprofiles.app.util.AppLock.setBiometricEnabled(ctx, biometric)
+                            Toast.makeText(ctx, "App lock updated.", Toast.LENGTH_SHORT).show()
+                            onDismiss()
+                        }
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = GoGreen)
+            ) { Text(if (enabled) "Change PIN" else "Set PIN") }
+        },
+        dismissButton = {
+            Row {
+                if (enabled) {
+                    TextButton(
+                        onClick = {
+                            if (com.novaprofiles.app.util.AppLock.verify(ctx, current)) {
+                                com.novaprofiles.app.util.AppLock.clear(ctx)
+                                Toast.makeText(ctx, "App lock removed.", Toast.LENGTH_SHORT).show()
+                                onDismiss()
+                            } else {
+                                error = "Current PIN is wrong."
+                            }
+                        }
+                    ) { Text("Remove lock") }
+                }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        }
+    )
+}
+
 @Composable
 private fun AboutDialog(onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
@@ -3266,6 +3571,7 @@ private fun ProxyRow(
 private fun SettingsScreen(
     onExport: () -> Unit,
     onImport: () -> Unit,
+    onAppLock: () -> Unit,
     onAbout: () -> Unit,
     notice: String?,
     onOpenProfiles: () -> Unit,
@@ -3318,15 +3624,21 @@ private fun SettingsScreen(
             Spacer(Modifier.height(4.dp))
             SettingsRow(
                 icon = { Icon(Icons.Filled.FileUpload, null, tint = GoGreenDark, modifier = Modifier.size(24.dp)) },
-                title = "Export All Profiles",
-                subtitle = "Save your profiles to a .zip file",
+                title = "Export Backup",
+                subtitle = "Profiles + proxies, optional password",
                 onClick = onExport
             )
             SettingsRow(
                 icon = { Icon(Icons.Filled.FileDownload, null, tint = GoGreenDark, modifier = Modifier.size(24.dp)) },
-                title = "Import Profiles",
-                subtitle = "Load profiles from a .zip file",
+                title = "Import Backup",
+                subtitle = "Load a backup file (.zip or .enc)",
                 onClick = onImport
+            )
+            SettingsRow(
+                icon = { Icon(Icons.Filled.Lock, null, tint = GoGreenDark, modifier = Modifier.size(24.dp)) },
+                title = "App Lock",
+                subtitle = "PIN and fingerprint protection",
+                onClick = onAppLock
             )
             SettingsRow(
                 icon = { Icon(Icons.Filled.Info, null, tint = GoGreenDark, modifier = Modifier.size(24.dp)) },
