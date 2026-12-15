@@ -125,6 +125,98 @@ object ProfileExport {
         }
     }
 
+    /**
+     * Full backup: profiles + saved proxies in one zip, encrypted
+     * with [password] when one is given. The plain format stays
+     * the old .zip so older backups keep importing.
+     */
+    fun exportBackup(
+        profiles: List<Profile>,
+        proxies: List<ProxyEntry>,
+        out: OutputStream,
+        password: String?
+    ) {
+        val buffer = java.io.ByteArrayOutputStream()
+        ZipOutputStream(BufferedOutputStream(buffer)).use { zip ->
+            val arr = JSONArray()
+            for (p in profiles) arr.put(profileToJson(p))
+            zip.putNextEntry(ZipEntry("profiles.json"))
+            zip.write(arr.toString(2).toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+            val parr = JSONArray()
+            for (e in proxies) {
+                parr.put(
+                    JSONObject()
+                        .put("name", e.name)
+                        .put("mode", e.mode)
+                        .put("host", e.host)
+                        .put("port", e.port)
+                        .put("user", e.user)
+                        .put("pass", e.pass)
+                        .put("country", e.country)
+                )
+            }
+            zip.putNextEntry(ZipEntry("proxies.json"))
+            zip.write(parr.toString(2).toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+        val bytes = buffer.toByteArray()
+        out.write(
+            if (password.isNullOrEmpty()) bytes else BackupCrypto.encrypt(bytes, password)
+        )
+        out.flush()
+    }
+
+    /**
+     * Reads a backup (plain zip or encrypted). Returns the
+     * profiles and proxies inside. Throws on a wrong password.
+     */
+    fun importBackup(
+        bytes: ByteArray,
+        password: String?
+    ): Pair<List<Profile>, List<ProxyEntry>> {
+        val plain = if (BackupCrypto.isEncrypted(bytes)) {
+            BackupCrypto.decrypt(bytes, password ?: "")
+        } else {
+            bytes
+        }
+        val profiles = mutableListOf<Profile>()
+        val proxies = mutableListOf<ProxyEntry>()
+        ZipInputStream(BufferedInputStream(java.io.ByteArrayInputStream(plain))).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                when (entry.name) {
+                    "profiles.json" -> {
+                        val arr = JSONArray(zip.readBytes().toString(Charsets.UTF_8))
+                        for (i in 0 until arr.length()) {
+                            profiles.add(profileFromJson(arr.getJSONObject(i)))
+                        }
+                    }
+                    "proxies.json" -> {
+                        val arr = JSONArray(zip.readBytes().toString(Charsets.UTF_8))
+                        for (i in 0 until arr.length()) {
+                            val o = arr.getJSONObject(i)
+                            proxies.add(
+                                ProxyEntry(
+                                    name = o.optString("name"),
+                                    mode = o.optString("mode", "HTTP"),
+                                    host = o.optString("host"),
+                                    port = o.optInt("port", 8080),
+                                    user = o.optString("user"),
+                                    pass = o.optString("pass"),
+                                    country = o.optString("country")
+                                )
+                            )
+                        }
+                    }
+                }
+                zip.closeEntry()
+                entry = zip.nextEntry
+            }
+        }
+        return profiles to proxies
+    }
+
     fun import(input: InputStream): List<Profile> {
         val out = mutableListOf<Profile>()
         ZipInputStream(BufferedInputStream(input)).use { zip ->
