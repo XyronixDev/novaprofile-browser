@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -107,6 +108,7 @@ fun FingerprintLabScreen(
     profile: Profile,
     onBack: () -> Unit,
     onCheckWhoer: () -> Unit = {},
+    onOpenDnsCheck: () -> Unit = {},
     onOpenProfiles: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onAddProfile: () -> Unit = {},
@@ -225,6 +227,24 @@ fun FingerprintLabScreen(
                 },
                 com.novaprofiles.app.util.FingerprintConsistency
                     .check(profile).isEmpty()
+            ),
+            LabRow(
+                "DNS servers",
+                run {
+                    val servers = systemDnsServers(context)
+                    val mode = when (profile.proxyMode) {
+                        "SOCKS5" -> "browsing DNS resolves at the proxy"
+                        "HTTP" -> "browsing DNS resolves at the proxy"
+                        else -> "no proxy: system DNS is used"
+                    }
+                    if (servers.isEmpty()) {
+                        "System DNS unknown; $mode"
+                    } else {
+                        "System: ${servers.joinToString(", ")}; $mode"
+                    }
+                },
+                "Info",
+                null
             ),
             LabRow(
                 "Language",
@@ -511,6 +531,16 @@ fun FingerprintLabScreen(
                 Spacer(Modifier.size(8.dp))
                 Text("Check on whoer.net")
             }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = onOpenDnsCheck,
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Icon(Icons.Filled.Language, null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.size(8.dp))
+                Text("Run DNS leak check")
+            }
             Spacer(Modifier.height(12.dp))
             if (rows.isEmpty()) {
                 Column(
@@ -650,5 +680,18 @@ fun FingerprintLabScreen(
             addEnabled = addEnabled
         )
         }
+    }
+}
+
+/** The DNS servers Android itself is configured with. */
+private fun systemDnsServers(context: android.content.Context): List<String> {
+    return try {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val network = cm?.activeNetwork ?: return emptyList()
+        cm.getLinkProperties(network)?.dnsServers
+            ?.mapNotNull { it.hostAddress }
+            ?: emptyList()
+    } catch (e: Exception) {
+        emptyList()
     }
 }
