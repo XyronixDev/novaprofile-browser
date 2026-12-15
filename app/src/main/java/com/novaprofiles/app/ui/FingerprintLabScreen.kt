@@ -194,9 +194,22 @@ fun FingerprintLabScreen(
             ),
             LabRow(
                 "Service Worker",
-                "Spoof prelude on worker scripts",
-                "Info",
-                null
+                run {
+                    val n = com.novaprofiles.app.util.ServiceWorkerSpoof.spoofedCount
+                    if (n > 0) {
+                        "$n worker script(s) spoofed this session"
+                    } else {
+                        "No worker script seen yet"
+                    }
+                },
+                run {
+                    val n = com.novaprofiles.app.util.ServiceWorkerSpoof.spoofedCount
+                    if (n > 0) "Spoofed" else "Info"
+                },
+                run {
+                    val n = com.novaprofiles.app.util.ServiceWorkerSpoof.spoofedCount
+                    if (n > 0) true else null
+                }
             ),
             LabRow(
                 "Consistency",
