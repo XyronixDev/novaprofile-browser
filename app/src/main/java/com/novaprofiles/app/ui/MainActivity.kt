@@ -527,7 +527,10 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
     // shows Launch again, with no Stop button in between.
     val activity = ctx as ComponentActivity
     DisposableEffect(activity) {
-        val observer = LifecycleEventObserver { _, event ->
+        // App-lock relock timing uses the PROCESS lifecycle:
+        // MainActivity also stops while the profile browser is
+        // open, and browsing is not background time.
+        val processObserver = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
                 stoppedAt = System.currentTimeMillis()
             }
@@ -538,6 +541,9 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
             ) {
                 unlocked = false
             }
+        }
+        androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(processObserver)
+        val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 // Kill switch: coming home ends the session, but a
                 // proxied session leaves a dead end behind, never a
@@ -554,7 +560,10 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
             }
         }
         activity.lifecycle.addObserver(observer)
-        onDispose { activity.lifecycle.removeObserver(observer) }
+        onDispose {
+            activity.lifecycle.removeObserver(observer)
+            androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.removeObserver(processObserver)
+        }
     }
 
     var exportPassword by remember { mutableStateOf<String?>(null) }
@@ -579,9 +588,9 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
             val name = if (encrypted) "Novaprofiles.novaprofile.enc" else "Novaprofiles.zip"
             val file = File(dir, name)
             try {
-                FileOutputStream(file).use { out ->
-                    vm.exportBackup(out, profiles, savedProxies, password, "NovaProfile/$name")
-                }
+                // The view model owns and closes the stream after
+                // the async write; closing it here raced the write.
+                vm.exportBackup(FileOutputStream(file), profiles, savedProxies, password, "NovaProfile/$name")
             } catch (e: Exception) {
                 Toast.makeText(ctx, "Export failed: ${e.message}", Toast.LENGTH_LONG).show()
             }
@@ -597,12 +606,15 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            ctx.contentResolver.openInputStream(uri)?.let { input ->
-                val bytes = input.readBytes()
-                if (com.novaprofiles.app.util.BackupCrypto.isEncrypted(bytes)) {
-                    pendingImportBytes = bytes
-                } else {
-                    vm.importBackup(bytes, null, proxyStore) {}
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: return@launch
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    if (com.novaprofiles.app.util.BackupCrypto.isEncrypted(bytes)) {
+                        pendingImportBytes = bytes
+                    } else {
+                        vm.importBackup(bytes, null, proxyStore) {}
+                    }
                 }
             }
         }
@@ -610,7 +622,7 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
 
     fun openAddForm() {
         if (profiles.size >= MAX_PROFILES) {
-            Toast.makeText(ctx, "25 profiles ki limit hai — naya profile add karne ke liye pehle ek profile delete karo.", Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, "Profile limit reached (25). Delete a profile first.", Toast.LENGTH_LONG).show()
             return
         }
         val max = profiles.mapNotNull {
@@ -646,7 +658,7 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
     fun saveDraft() {
         val d = draft ?: return
         if (editingId == null && profiles.size >= MAX_PROFILES) {
-            Toast.makeText(ctx, "25 profiles ki limit hai — naya profile add karne ke liye pehle ek profile delete karo.", Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, "Profile limit reached (25). Delete a profile first.", Toast.LENGTH_LONG).show()
             return
         }
         if (editingId != null) vm.update(d) else vm.create(d)
@@ -672,7 +684,7 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
             NovaProfileSession.PrepareResult.PROXY_FAILED -> {
                 launchFailedId = p.id
                 vm.proxyCheckResult.value =
-                    "Proxy kaam nahi kar raha (${ProxyHelper.summary(p)}) — band hai ya quota khatam. Browser direct nahi khola, real IP safe hai. Proxy check karke dobara Launch karo."
+                    "Proxy not working (${ProxyHelper.summary(p)}). Browser blocked to protect your real IP. Check the proxy and launch again."
                 return false
             }
             NovaProfileSession.PrepareResult.SUFFIX_FAILED -> {
@@ -687,7 +699,7 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
                     // cause instead of another round of guessing.
                     val reason = NovaProfileSession.lastSuffixError(ctx)
                     vm.proxyCheckResult.value =
-                        "Browser nahi khula — data folder lock hai. App band karke dobara kholo." +
+                        "Browser could not open. Close the app and try again." +
                             (if (reason != null) " ($reason)" else "")
                     return false
                 }
@@ -927,7 +939,7 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
                     if (profiles.size >= MAX_PROFILES) {
                         Toast.makeText(
                             ctx,
-                            "25 profiles ki limit hai — naya profile add karne ke liye pehle ek profile delete karo.",
+                            "Profile limit reached (25). Delete a profile first.",
                             Toast.LENGTH_LONG
                         ).show()
                     } else {
@@ -938,9 +950,6 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
                 onOpenSettings = { route = HomeRoute.SETTINGS },
                 proxyStore = proxyStore,
                 onAddProfile = { openAddForm() },
-                onBulkCreate = { count, assignProxies ->
-                    vm.bulkCreate(count, assignProxies, savedProxies)
-                },
                 noticeProfileId = launchFailedId,
                 noticeText = proxyCheck,
                 onDismissNotice = { vm.clearNotices(); launchFailedId = null },
@@ -1810,7 +1819,6 @@ private fun ProfilesScreen(
     onOpenSettings: () -> Unit,
     proxyStore: ProxyStore,
     onAddProfile: () -> Unit,
-    onBulkCreate: (Int, Boolean) -> Unit,
     onShowAbout: () -> Unit,
     noticeProfileId: Long? = null,
     noticeText: String? = null,
@@ -1819,8 +1827,6 @@ private fun ProfilesScreen(
     onRetryDirect: () -> Unit = {}
 ) {
     var filterOpen by remember { mutableStateOf(false) }
-    var bulkOpen by remember { mutableStateOf(false) }
-    var bulkAssignProxies by remember { mutableStateOf(true) }
     val allTags = profiles.flatMap {
         it.tags.split(",").map { t -> t.trim() }.filter { t -> t.isNotEmpty() }
     }.distinct().sorted()
@@ -2024,33 +2030,6 @@ private fun ProfilesScreen(
                                         }
                                     }
                                 }
-                                item {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(Color.White)
-                                            .clickable { bulkOpen = true }
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Filled.Add, null, tint = GoGreen, modifier = Modifier.size(22.dp))
-                                        Spacer(Modifier.width(10.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            Text(
-                                                "Create multiple profiles",
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 14.sp,
-                                                color = GoTitle
-                                            )
-                                            Text(
-                                                "Bulk create with random fingerprints",
-                                                color = GoGreyText,
-                                                fontSize = 11.sp
-                                            )
-                                        }
-                                    }
-                                }
                                 item { Spacer(Modifier.height(8.dp)) }
                             }
                         }
@@ -2066,46 +2045,6 @@ private fun ProfilesScreen(
                     )
                 }
             }
-        }
-        if (bulkOpen) {
-            AlertDialog(
-                onDismissRequest = { bulkOpen = false },
-                title = { Text("Create multiple profiles") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            "How many profiles? Each gets a random fingerprint and a rotating device template.",
-                            fontSize = 13.sp
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.clickable { bulkAssignProxies = !bulkAssignProxies }
-                        ) {
-                            Checkbox(
-                                checked = bulkAssignProxies,
-                                onCheckedChange = { bulkAssignProxies = it }
-                            )
-                            Text("Assign saved proxies in rotation", fontSize = 13.sp)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            for (count in listOf(3, 5, 10)) {
-                                Button(
-                                    onClick = {
-                                        bulkOpen = false
-                                        onBulkCreate(count, bulkAssignProxies)
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = GoGreen)
-                                ) {
-                                    Text("$count")
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { bulkOpen = false }) { Text("Cancel") }
-                }
-            )
         }
         PremiumBottomNav(
             selected = HomeRoute.PROFILES,
@@ -2645,23 +2584,85 @@ private fun AddEditFormScreen(
                     if (rotationProxies.isNotEmpty()) {
                         val selectedIds = draft.rotationProxyIds
                             .split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                "Proxy rotation",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = GoTitle,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (selectedIds.isEmpty()) GoContentBg else GoMintBg)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    if (selectedIds.isEmpty()) "Off" else "${selectedIds.size} in rotation",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selectedIds.isEmpty()) GoGreyText else GoGreenDark
+                                )
+                            }
+                        }
                         Text(
-                            "Proxy rotation (${selectedIds.size} selected)",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            color = GoTitle
-                        )
-                        Text(
-                            "Launch uses the first working proxy; if it dies mid-session the next one takes over automatically.",
+                            "Launch uses the first working proxy in this order. If it dies mid-session, the next one takes over automatically.",
                             fontSize = 11.sp,
                             color = GoGreyText
                         )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                "Select all",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = GoGreenDark,
+                                modifier = Modifier.clickable {
+                                    onDraft(
+                                        draft.copy(
+                                            rotationProxyIds = rotationProxies.joinToString(",") { it.id }
+                                        )
+                                    )
+                                }
+                            )
+                            if (selectedIds.isNotEmpty()) {
+                                Text(
+                                    "Clear",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = GoGreyText,
+                                    modifier = Modifier.clickable {
+                                        onDraft(draft.copy(rotationProxyIds = ""))
+                                    }
+                                )
+                            }
+                        }
                         for (entry in rotationProxies) {
-                            val checked = entry.id in selectedIds
+                            val orderIndex = selectedIds.indexOf(entry.id)
+                            val checked = orderIndex >= 0
+                            val token = entry.country.substringBefore(" \u2022").trim()
+                            val flag = if (token.length == 2 && token.all { it.isLetter() }) {
+                                Profile.flagEmoji(token.uppercase())
+                            } else {
+                                "\uD83C\uDF10"
+                            }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (checked) GoMintBg else Color.White)
+                                    .border(
+                                        width = if (checked) 1.5.dp else 1.dp,
+                                        color = if (checked) GoGreen else GoContentBg,
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
                                     .clickable {
                                         val next = if (checked) {
                                             selectedIds - entry.id
@@ -2670,27 +2671,68 @@ private fun AddEditFormScreen(
                                         }
                                         onDraft(draft.copy(rotationProxyIds = next.joinToString(",")))
                                     }
-                                    .padding(vertical = 2.dp)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
                             ) {
-                                Checkbox(
-                                    checked = checked,
-                                    onCheckedChange = { on ->
-                                        val next = if (on) {
-                                            selectedIds + entry.id
-                                        } else {
-                                            selectedIds - entry.id
-                                        }
-                                        onDraft(draft.copy(rotationProxyIds = next.joinToString(",")))
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(if (checked) GoGreen else GoContentBg),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (checked) {
+                                        Text(
+                                            "${orderIndex + 1}",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Filled.Add,
+                                            null,
+                                            tint = GoGreyText,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
-                                )
-                                Text(
-                                    "${entry.name} • ${entry.host}:${entry.port}",
-                                    fontSize = 12.sp,
-                                    color = GoTitle,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Text(flag, fontSize = 20.sp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        entry.name,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = GoTitle,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        "${entry.host}:${entry.port} • ${entry.mode}",
+                                        fontSize = 11.sp,
+                                        color = GoGreyText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (entry.lastMs > 0) {
+                                    Text(
+                                        "${entry.lastMs} ms",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (entry.ok) GoGreenDark else GoGreyText
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(if (entry.ok) GoGreen else Color(0xFFD64545))
                                 )
                             }
+                            Spacer(Modifier.height(8.dp))
                         }
                     }
                     // Extended settings.
