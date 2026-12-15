@@ -149,6 +149,54 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun exportBackup(
+        out: OutputStream,
+        list: List<Profile>,
+        proxies: List<com.novaprofiles.app.util.ProxyEntry>,
+        password: String?,
+        destLabel: String? = null
+    ) = viewModelScope.launch {
+        try {
+            withContext(Dispatchers.IO) {
+                com.novaprofiles.app.util.ProfileExport.exportBackup(list, proxies, out, password)
+            }
+            exportResult.value = if (destLabel != null) {
+                "Backup saved to $destLabel (${list.size} profiles, ${proxies.size} proxies)."
+            } else {
+                "Backup saved (${list.size} profiles, ${proxies.size} proxies)."
+            }
+        } catch (e: Exception) {
+            exportResult.value = "Backup failed: ${e.message}"
+        }
+    }
+
+    /** Imports a backup file; [password] is required for encrypted ones. */
+    fun importBackup(
+        bytes: ByteArray,
+        password: String?,
+        proxyStore: com.novaprofiles.app.util.ProxyStore,
+        onWrongPassword: () -> Unit
+    ) = viewModelScope.launch {
+        try {
+            val (imported, proxies) = withContext(Dispatchers.IO) {
+                com.novaprofiles.app.util.ProfileExport.importBackup(bytes, password)
+            }
+            var n = 0
+            for (p in imported) {
+                repo.create(p)
+                n++
+            }
+            val addedProxies = proxyStore.addAll(proxies)
+            importResult.value = "Imported $n profile(s) and $addedProxies prox${if (addedProxies == 1) "y" else "ies"}."
+        } catch (e: Exception) {
+            if (com.novaprofiles.app.util.BackupCrypto.isEncrypted(bytes)) {
+                onWrongPassword()
+            } else {
+                importResult.value = "Import failed: ${e.message}"
+            }
+        }
+    }
+
     fun importFrom(input: InputStream) = viewModelScope.launch {
         try {
             val imported = withContext(Dispatchers.IO) { ProfileExport.import(input) }
