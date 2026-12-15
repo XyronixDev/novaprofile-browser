@@ -76,6 +76,19 @@ data class Profile(
     // at the cookie level in v1 (see util/CookieStore.kt).
     val cookiesData: String = "",
 
+    // Batch 2: tags for search/filter, the last whoer score this
+    // profile earned (shown on its card), proxy rotation (comma
+    // separated ProxyStore entry ids, tried in order from
+    // rotationIndex), and the per-profile history/bookmarks
+    // snapshots that isolate profiles from each other.
+    val tags: String = "",
+    val lastWhoerScore: Int = -1,
+    val lastWhoerAt: Long = 0,
+    val rotationProxyIds: String = "",
+    val rotationIndex: Int = 0,
+    val historySnapshot: String = "",
+    val bookmarksSnapshot: String = "",
+
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val lastRunAt: Long = 0,
