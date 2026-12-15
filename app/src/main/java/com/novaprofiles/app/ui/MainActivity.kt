@@ -1995,27 +1995,27 @@ private fun ProfilesScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(16.dp))
+                                            .clip(RoundedCornerShape(14.dp))
                                             .background(Color(0xFFDFF3EC))
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(44.dp)
+                                                .size(34.dp)
                                                 .clip(CircleShape)
                                                 .background(GoMintBg),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(Icons.Filled.Shield, null, tint = GoGreen, modifier = Modifier.size(26.dp))
-                                            Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                                            Icon(Icons.Filled.Shield, null, tint = GoGreen, modifier = Modifier.size(20.dp))
+                                            Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(10.dp))
                                         }
                                         Spacer(Modifier.width(12.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(
                                                 "Your Profiles are Secure",
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = 15.sp,
+                                                fontSize = 13.sp,
                                                 color = GoTitle,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -2023,7 +2023,7 @@ private fun ProfilesScreen(
                                             Text(
                                                 "Anti-detect protection is active",
                                                 color = GoGreyText,
-                                                fontSize = 12.sp,
+                                                fontSize = 10.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -2088,7 +2088,7 @@ private fun ProfileCard(
         modifier = Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Max)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(Color.White)
     ) {
         // Green left accent.
@@ -2101,17 +2101,17 @@ private fun ProfileCard(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 12.dp, top = 10.dp, bottom = 2.dp, end = 14.dp)
+                .padding(start = 10.dp, top = 7.dp, bottom = 0.dp, end = 12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(flag, fontSize = 34.sp)
+                Text(flag, fontSize = 26.sp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             profile.name,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
                             color = GoTitle,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -2220,14 +2220,14 @@ private fun ProfileCard(
                 }
 
             }
-            Spacer(Modifier.height(5.dp))
+            Spacer(Modifier.height(3.dp))
             // Bottom action bar: Launch | Edit | More.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(Color(0xFFF1F3F4))
-                    .padding(4.dp),
+                    .padding(3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (syncing) {
@@ -2250,12 +2250,12 @@ private fun ProfileCard(
                         onClick = onLaunch,
                         colors = ButtonDefaults.buttonColors(containerColor = GoGreen),
                         shape = RoundedCornerShape(20.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                        modifier = Modifier.weight(1f).height(28.dp)
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.weight(1f).height(24.dp)
                     ) {
                         Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Launch", fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                        Text("Launch", fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1, softWrap = false)
                     }
                 }
                 Row(
@@ -3045,7 +3045,7 @@ private fun AddProxyBody(
                     .clip(RoundedCornerShape(16.dp))
                     .background(GoMintBg)
                     .clickable { txtLauncher.launch(arrayOf("text/plain")) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -3055,14 +3055,14 @@ private fun AddProxyBody(
                         .background(GoGreen),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(".txt", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(".txt", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         "Import Proxies from File",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         color = GoTitle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -3079,7 +3079,7 @@ private fun AddProxyBody(
                     .clip(RoundedCornerShape(16.dp))
                     .background(GoMintBg)
                     .clickable { showManual = true }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -3096,7 +3096,7 @@ private fun AddProxyBody(
                     Text(
                         "Add Proxy",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         color = GoTitle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -3515,16 +3515,16 @@ private fun ProxyRow(
                 RoundedCornerShape(16.dp)
             )
             .clickable(onClick = onTap)
-            .padding(12.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(flag, fontSize = 26.sp)
+        Text(flag, fontSize = 20.sp)
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 "SOCKS5 ${entry.host}:${entry.port}",
                 fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 color = GoTitle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -3543,15 +3543,15 @@ private fun ProxyRow(
             }
             // The status pill sits under the IP line so the host:port
             // gets the row's full width instead of being cut off.
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(
                         if (ready) Color(0xFFD9F2E5)
                         else if (failed) Color(0xFFFDE8E7) else Color(0xFFF1F3F4)
                     )
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
