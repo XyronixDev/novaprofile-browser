@@ -472,6 +472,7 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
     val query by vm.query.collectAsState()
     val proxyCheck by vm.proxyCheckResult.collectAsState()
     val importResult by vm.importResult.collectAsState()
+    var pendingImportBytes by remember { mutableStateOf<ByteArray?>(null) }
     LaunchedEffect(importResult) {
         if (importResult?.startsWith("Imported") == true) {
             pendingImportBytes = null
@@ -510,7 +511,6 @@ fun MainScreen(vm: ProfileViewModel, autoRunProfileId: Long? = null, autoRunQuer
     var stoppedAt by remember { mutableStateOf(0L) }
     var lockDialogOpen by remember { mutableStateOf(false) }
     var exportDialogOpen by remember { mutableStateOf(false) }
-    var pendingImportBytes by remember { mutableStateOf<ByteArray?>(null) }
 
     fun refreshDirect() {
         if (directDetecting) return
