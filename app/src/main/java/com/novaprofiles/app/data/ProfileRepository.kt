@@ -29,6 +29,18 @@ class ProfileRepository(private val dao: ProfileDao) {
         dao.update(p.copy(cookiesData = cookiesData, updatedAt = System.currentTimeMillis()))
     }
 
+    suspend fun updateWhoerScore(id: Long, score: Int) {
+        dao.getById(id)?.let {
+            dao.update(it.copy(lastWhoerScore = score, lastWhoerAt = System.currentTimeMillis()))
+        }
+    }
+
+    suspend fun saveSnapshots(id: Long, history: String, bookmarks: String) {
+        dao.getById(id)?.let {
+            dao.update(it.copy(historySnapshot = history, bookmarksSnapshot = bookmarks))
+        }
+    }
+
     suspend fun markRun(id: Long) {
         val p = dao.getById(id) ?: return
         dao.update(p.copy(lastRunAt = System.currentTimeMillis()))
