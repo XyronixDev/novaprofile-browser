@@ -37,6 +37,13 @@ class BrowserServiceWorkerClient @Inject constructor(
 ) : ServiceWorkerClientCompat() {
 
     override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+        // Service worker script requests arrive here, never at
+        // the WebViewClient: prepend the profile spoof prelude so
+        // the worker realm cannot read the real device. A null
+        // result (not a worker script, or the fetch failed) falls
+        // through to the normal interceptor below.
+        com.novaprofiles.app.util.ServiceWorkerSpoof.intercept(request)
+            ?.let { return it }
         return runBlocking {
             val documentUrl: Uri? = (request.requestHeaders[HEADER_ORIGIN] ?: request.requestHeaders[HEADER_REFERER])?.toUri()
             logcat(VERBOSE) { "Intercepting Service Worker resource ${request.url} type:${request.method} on page $documentUrl" }
