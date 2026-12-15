@@ -37,7 +37,8 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     ) { list, q, folder ->
         list.filter { p ->
             (folder == "All" || p.folder == folder) &&
-                (q.isBlank() || p.name.contains(q, true) || p.folder.contains(q, true))
+                (q.isBlank() || p.name.contains(q, true) || p.folder.contains(q, true) ||
+                    p.tags.contains(q, true) || p.proxyCountry.contains(q, true))
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -70,6 +71,53 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     // profiles Flow starts empty on a fresh process and only emits
     // after Room's first query.
     suspend fun getProfile(id: Long): Profile? = repo.getById(id)
+
+    /**
+     * Bulk create: [count] profiles with random fingerprints and
+     * rotating device templates. Saved proxies are assigned
+     * round-robin when [assignProxies] is on. Stops at the
+     * 25-profile cap.
+     */
+    fun bulkCreate(
+        count: Int,
+        assignProxies: Boolean,
+        savedProxies: List<com.novaprofiles.app.util.ProxyEntry>
+    ) = viewModelScope.launch {
+        val existing = profiles.value
+        val room = (25 - existing.size).coerceAtLeast(0)
+        val toCreate = count.coerceAtMost(room)
+        val templates = Profile.DEVICE_TEMPLATES
+        val base = existing.size
+        for (i in 0 until toCreate) {
+            var p = Profile.randomFingerprint(
+                Profile(name = "Profile ${base + i + 1}")
+            )
+            p = Profile.applyTemplate(p, templates[i % templates.size])
+            if (assignProxies && savedProxies.isNotEmpty()) {
+                val entry = savedProxies[i % savedProxies.size]
+                val token = entry.country.substringBefore(" \u2022").trim()
+                val code = if (token.length == 2 && token.all { it.isLetter() }) {
+                    token.uppercase()
+                } else {
+                    ""
+                }
+                val cs = if (code.isNotEmpty()) Profile.countrySettings(code) else null
+                p = p.copy(
+                    proxyMode = entry.mode,
+                    proxyHost = entry.host,
+                    proxyPort = entry.port,
+                    proxyUser = entry.user,
+                    proxyPass = entry.pass,
+                    proxyCountry = code,
+                    timezone = entry.lastTimezone.ifBlank { p.timezone },
+                    language = cs?.language ?: p.language,
+                    latitude = if (entry.lastLat != 0.0) entry.lastLat else p.latitude,
+                    longitude = if (entry.lastLon != 0.0) entry.lastLon else p.longitude
+                )
+            }
+            repo.create(p)
+        }
+    }
 
     fun duplicate(profile: Profile) = viewModelScope.launch {
         repo.duplicate(profile)
