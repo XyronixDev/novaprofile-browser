@@ -123,7 +123,7 @@ class TabDataRepository(
         } else {
             buildSiteDataSync(url, tabId)
         }
-        add(tabId, siteData, skipHome = skipHome, isDefaultTab = false, updateIfBlankParent = flag)
+        add(tabId, siteData, skipHome = skipHome, isDefaultTab = false, updateIfBlankParent = flag, url = url)
 
         return@withContext tabId
     }
@@ -147,6 +147,7 @@ class TabDataRepository(
             isDefaultTab = false,
             sourceTabId = sourceTabId,
             updateIfBlankParent = flag,
+            url = url,
         )
 
         return@withContext tabId
@@ -211,6 +212,7 @@ class TabDataRepository(
         isDefaultTab: Boolean,
         sourceTabId: String? = null,
         updateIfBlankParent: Boolean = false,
+        url: String? = null,
     ) {
         siteData[tabId] = data
         databaseExecutor().scheduleDirect {
@@ -229,10 +231,17 @@ class TabDataRepository(
             }
             logcat(INFO) { "About to add a new tab, isDefaultTab: $isDefaultTab. $tabId, position: $position" }
 
+            // NovaProfile: buildSiteDataSync posts the Site via
+            // postValue, so data.value can still be null here when
+            // the main thread is busy — the tab then inserted with
+            // a null URL and opened blank forever (the whoer
+            // launch race). Fall back to the URL the caller asked
+            // for so the inserted tab always carries it.
+            val tabUrl = data.value?.url ?: url
             tabsDao.addAndSelectTab(
                 TabEntity(
                     tabId = tabId,
-                    url = data.value?.url,
+                    url = tabUrl,
                     title = data.value?.title,
                     skipHome = skipHome,
                     viewed = true,
@@ -241,7 +250,7 @@ class TabDataRepository(
                 ),
                 updateIfBlankParent = updateIfBlankParent,
             )
-            duckAiTabSessionRepository.tryClaimEntryPointSource(tabId, data.value?.url)
+            duckAiTabSessionRepository.tryClaimEntryPointSource(tabId, tabUrl)
         }
     }
 
