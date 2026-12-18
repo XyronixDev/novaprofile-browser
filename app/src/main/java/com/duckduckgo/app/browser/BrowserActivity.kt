@@ -656,9 +656,13 @@ open class BrowserActivity : DuckDuckGoActivity() {
                             // URL (whoer/DNS/home) just opened; keep
                             // the URL so the fresh seeded tab loads it.
                             pendingProfileHomeUrl = intent.intentText ?: pendingProfileHomeUrl
+                            profileTabClearInFlight = true
                             viewModel.clearAllTabsForProfileSwitch()
                             return@collectLatest
                         }
+                    }
+                    if (tabs.isEmpty()) {
+                        profileTabClearInFlight = false
                     }
                     tabManager.onTabsChanged(tabs)
                 }
@@ -1007,6 +1011,13 @@ open class BrowserActivity : DuckDuckGoActivity() {
     // comes forward is still blank (set when no tab was current yet).
     private var pendingProfileHomeUrl: String? = null
 
+    // True between a profile-switch tab clear and the empty list it
+    // produces. While true, the pending launch URL must not be
+    // dropped: the clear can delete the very tab that already holds
+    // the URL, and the seeded tab has to load it instead.
+    private var profileTabClearInFlight = false
+    private var pendingUrlRetries = 0
+
     private fun reloadCurrentTabIfRequested(intent: Intent?) {
         if (intent?.getBooleanExtra(NovaProfileSession.EXTRA_RELOAD_TAB, false) == true) {
             currentTab?.reloadTab()
@@ -1093,9 +1104,30 @@ open class BrowserActivity : DuckDuckGoActivity() {
     private fun consumePendingProfileHomeUrl() {
         val homeUrl = pendingProfileHomeUrl ?: return
         val tab = currentTab ?: return
-        if (tab.view == null) return
-        pendingProfileHomeUrl = null
-        tab.loadUrlIfBlank(homeUrl)
+        if (tab.view == null) {
+            // The fragment transaction may not have created the view
+            // yet; retry briefly instead of losing the URL.
+            if (pendingUrlRetries < 20) {
+                pendingUrlRetries++
+                binding.fragmentContainer.postDelayed({ consumePendingProfileHomeUrl() }, 150)
+            }
+            return
+        }
+        if (tab.loadUrlIfBlank(homeUrl)) {
+            pendingProfileHomeUrl = null
+            pendingUrlRetries = 0
+            return
+        }
+        // The tab already shows a page. Drop the pending URL only
+        // when no profile tab clear is still in flight — the clear
+        // can delete this tab, and the seeded tab must load the URL.
+        if (!profileTabClearInFlight) {
+            pendingProfileHomeUrl = null
+            pendingUrlRetries = 0
+        } else if (pendingUrlRetries < 20) {
+            pendingUrlRetries++
+            binding.fragmentContainer.postDelayed({ consumePendingProfileHomeUrl() }, 150)
+        }
     }
 
     private fun removeTabs(fragments: List<BrowserTabFragment>) {
@@ -1405,9 +1437,13 @@ open class BrowserActivity : DuckDuckGoActivity() {
                         // fresh seeded tab loads it instead of
                         // leaving a blank browser.
                         pendingProfileHomeUrl = intent.intentText ?: pendingProfileHomeUrl
+                        profileTabClearInFlight = true
                         viewModel.clearAllTabsForProfileSwitch()
                         return@observe
                     }
+                }
+                if (it.isNullOrEmpty()) {
+                    profileTabClearInFlight = false
                 }
                 clearStaleTabs(it)
                 removeOldTabs()
