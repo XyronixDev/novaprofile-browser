@@ -665,6 +665,9 @@ open class BrowserActivity : DuckDuckGoActivity() {
                         profileTabClearInFlight = false
                     }
                     tabManager.onTabsChanged(tabs)
+                    if (tabs.isNotEmpty()) {
+                        binding.fragmentContainer.post { consumePendingProfileHomeUrl() }
+                    }
                 }
             }
 
@@ -1033,6 +1036,24 @@ open class BrowserActivity : DuckDuckGoActivity() {
         pendingUrlRetries = 0
     }
 
+    // At most one delayed retry chain may run at a time. Several
+    // consume calls per launch (tabs observer, selectTab, openNewTab)
+    // used to spawn parallel chains that burned the shared retry
+    // budget several times faster than the wall clock.
+    private var pendingRetryScheduled = false
+
+    private fun schedulePendingLaunchRetry() {
+        if (pendingRetryScheduled) return
+        pendingRetryScheduled = true
+        binding.fragmentContainer.postDelayed(
+            {
+                pendingRetryScheduled = false
+                consumePendingProfileHomeUrl()
+            },
+            150,
+        )
+    }
+
     private fun reloadCurrentTabIfRequested(intent: Intent?) {
         if (intent?.getBooleanExtra(NovaProfileSession.EXTRA_RELOAD_TAB, false) == true) {
             currentTab?.reloadTab()
@@ -1118,13 +1139,26 @@ open class BrowserActivity : DuckDuckGoActivity() {
 
     private fun consumePendingProfileHomeUrl() {
         val homeUrl = pendingProfileHomeUrl ?: return
-        val tab = currentTab ?: return
+        val tab = currentTab
+        // Only the selected tab may consume the launch URL. During a
+        // profile-switch clear, currentTab can still point at a stale
+        // fragment that clearStaleTabs has already removed; loading
+        // whoer into that doomed tab would clear the pending URL and
+        // leave the seeded tab blank. Wait for the selected tab.
+        val selectedTabId = viewModel.selectedTab.value?.tabId
+        if (tab == null || (selectedTabId != null && tab.tabId != selectedTabId)) {
+            if (pendingUrlRetries < 40) {
+                pendingUrlRetries++
+                schedulePendingLaunchRetry()
+            }
+            return
+        }
         if (tab.view == null) {
             // The fragment transaction may not have created the view
             // yet; retry briefly instead of losing the URL.
-            if (pendingUrlRetries < 20) {
+            if (pendingUrlRetries < 40) {
                 pendingUrlRetries++
-                binding.fragmentContainer.postDelayed({ consumePendingProfileHomeUrl() }, 150)
+                schedulePendingLaunchRetry()
             }
             return
         }
@@ -1137,9 +1171,9 @@ open class BrowserActivity : DuckDuckGoActivity() {
         if (profileTabClearInFlight) {
             // The clear can delete this tab; wait for the seeded
             // tab instead of dropping or loading into a doomed tab.
-            if (pendingUrlRetries < 20) {
+            if (pendingUrlRetries < 40) {
                 pendingUrlRetries++
-                binding.fragmentContainer.postDelayed({ consumePendingProfileHomeUrl() }, 150)
+                schedulePendingLaunchRetry()
             }
             return
         }
