@@ -1081,7 +1081,10 @@ open class BrowserActivity : DuckDuckGoActivity() {
         fragment.inputModeTarget = consumeInputModeTargetForTab(tabId)
         addOrReplaceNewTab(fragment, tabId)
         currentTab = fragment
-        binding.fragmentContainer.post { consumePendingProfileHomeUrl() }
+        binding.fragmentContainer.post {
+            pendingUrlRetries = 0
+            consumePendingProfileHomeUrl()
+        }
         return fragment
     }
 
@@ -1116,7 +1119,11 @@ open class BrowserActivity : DuckDuckGoActivity() {
 
         if (tab == null) return
 
-        if (tab.tabId == currentTab?.tabId) return
+        if (tab.tabId == currentTab?.tabId) {
+            pendingUrlRetries = 0
+            consumePendingProfileHomeUrl()
+            return
+        }
 
         lastActiveTabs.add(tab.tabId)
 
@@ -1146,8 +1153,23 @@ open class BrowserActivity : DuckDuckGoActivity() {
         // whoer into that doomed tab would clear the pending URL and
         // leave the seeded tab blank. Wait for the selected tab.
         val selectedTabId = viewModel.selectedTab.value?.tabId
-        if (tab == null || (selectedTabId != null && tab.tabId != selectedTabId)) {
-            if (pendingUrlRetries < 40) {
+        // The tab must still be listed: a fragment the profile-switch
+        // clear already removed can briefly keep a live view while
+        // selectedTab still points at it, and loading whoer into it
+        // would clear the pending URL and strand the seeded tab.
+        val listedTabs = viewModel.tabs.value
+        val tabStillListed = swipingTabsFeature.isEnabled || listedTabs == null || listedTabs.any { it.tabId == tab?.tabId }
+        if (tab == null || !tabStillListed || (selectedTabId != null && tab.tabId != selectedTabId)) {
+            if (pendingUrlRetries < 200) {
+                pendingUrlRetries++
+                schedulePendingLaunchRetry()
+            }
+            return
+        }
+        if (profileTabClearInFlight) {
+            // The clear can delete this tab; wait for the seeded
+            // tab instead of loading into a doomed tab.
+            if (pendingUrlRetries < 200) {
                 pendingUrlRetries++
                 schedulePendingLaunchRetry()
             }
@@ -1155,8 +1177,8 @@ open class BrowserActivity : DuckDuckGoActivity() {
         }
         if (tab.view == null) {
             // The fragment transaction may not have created the view
-            // yet; retry briefly instead of losing the URL.
-            if (pendingUrlRetries < 40) {
+            // yet; retry instead of losing the URL.
+            if (pendingUrlRetries < 200) {
                 pendingUrlRetries++
                 schedulePendingLaunchRetry()
             }
@@ -1166,15 +1188,6 @@ open class BrowserActivity : DuckDuckGoActivity() {
             pendingProfileHomeUrl = null
             pendingUrlMustLoad = false
             pendingUrlRetries = 0
-            return
-        }
-        if (profileTabClearInFlight) {
-            // The clear can delete this tab; wait for the seeded
-            // tab instead of dropping or loading into a doomed tab.
-            if (pendingUrlRetries < 40) {
-                pendingUrlRetries++
-                schedulePendingLaunchRetry()
-            }
             return
         }
         if (pendingUrlMustLoad && tab.currentUrl() != homeUrl) {
@@ -1512,7 +1525,10 @@ open class BrowserActivity : DuckDuckGoActivity() {
                 removeOldTabs()
                 lifecycleScope.launch { viewModel.onTabsUpdated(it) }
                 if (!it.isNullOrEmpty()) {
-                    binding.fragmentContainer.post { consumePendingProfileHomeUrl() }
+                    binding.fragmentContainer.post {
+                        pendingUrlRetries = 0
+                        consumePendingProfileHomeUrl()
+                    }
                 }
             }
         }
