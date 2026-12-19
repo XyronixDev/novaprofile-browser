@@ -536,9 +536,12 @@ open class BrowserActivity : DuckDuckGoActivity() {
         // and the browser opened blank. Arming here (and again on
         // every recreated instance, from the same intent) lets the
         // consume triggers load the page regardless.
-        intent.intentText?.let { armPendingLaunchUrl(it, mustLoad = true) }
-        intent.getStringExtra(NovaProfileSession.EXTRA_PROFILE_HOME_URL)?.let {
-            armPendingLaunchUrl(it, mustLoad = false)
+        launchIntentConsumed = savedInstanceState?.getBoolean(KEY_LAUNCH_INTENT_CONSUMED) ?: false
+        if (!launchIntentConsumed && !intent.launchedFromRecents) {
+            intent.intentText?.let { armPendingLaunchUrl(it, mustLoad = true) }
+            intent.getStringExtra(NovaProfileSession.EXTRA_PROFILE_HOME_URL)?.let {
+                armPendingLaunchUrl(it, mustLoad = false)
+            }
         }
 
         // NovaProfile: keep the app locales on the profile's
@@ -642,6 +645,7 @@ open class BrowserActivity : DuckDuckGoActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(KEY_SAVED_BROWSER_MODE, currentBrowserMode.name)
+        outState.putBoolean(KEY_LAUNCH_INTENT_CONSUMED, launchIntentConsumed)
         if (swipingTabsFeature.isEnabled) {
             outState.putParcelable(KEY_TAB_PAGER_STATE, tabPagerAdapter.saveState())
         }
@@ -1040,6 +1044,15 @@ open class BrowserActivity : DuckDuckGoActivity() {
     // relaunches, which only load into a blank tab.
     private var pendingUrlMustLoad = false
 
+    // True once this launch intent's URL has landed (loaded into a
+    // tab, submitted, or already showing). Persisted across
+    // recreates so a later restore (Recents, dark-mode toggle,
+    // process-death return) does not re-arm the original whoer/DNS
+    // intent and yank the current tab back to it. The startup
+    // locale recreate happens before consumption, so the flag is
+    // still false there and the re-arm/reprocess still runs.
+    private var launchIntentConsumed = false
+
     private fun armPendingLaunchUrl(
         url: String,
         mustLoad: Boolean,
@@ -1047,6 +1060,7 @@ open class BrowserActivity : DuckDuckGoActivity() {
         pendingProfileHomeUrl = url
         pendingUrlMustLoad = mustLoad
         pendingUrlRetries = 0
+        launchIntentConsumed = false
     }
 
     // At most one delayed retry chain may run at a time. Several
@@ -1201,6 +1215,7 @@ open class BrowserActivity : DuckDuckGoActivity() {
             pendingProfileHomeUrl = null
             pendingUrlMustLoad = false
             pendingUrlRetries = 0
+            launchIntentConsumed = true
             return
         }
         if (pendingUrlMustLoad && tab.currentUrl() != homeUrl) {
@@ -1210,12 +1225,14 @@ open class BrowserActivity : DuckDuckGoActivity() {
             pendingProfileHomeUrl = null
             pendingUrlMustLoad = false
             pendingUrlRetries = 0
+            launchIntentConsumed = true
             tab.submitQuery(homeUrl)
             return
         }
         pendingProfileHomeUrl = null
         pendingUrlMustLoad = false
         pendingUrlRetries = 0
+        launchIntentConsumed = true
     }
 
     private fun removeTabs(fragments: List<BrowserTabFragment>) {
@@ -1968,6 +1985,7 @@ open class BrowserActivity : DuckDuckGoActivity() {
         private const val MAX_ACTIVE_TABS = 40
         private const val KEY_TAB_PAGER_STATE = "tabPagerState"
         private const val KEY_SAVED_BROWSER_MODE = "savedBrowserMode"
+        private const val KEY_LAUNCH_INTENT_CONSUMED = "launchIntentConsumed"
 
         private const val KEY_PENDING_MODE_SWITCH = "pendingModeSwitch"
 
@@ -2025,7 +2043,7 @@ open class BrowserActivity : DuckDuckGoActivity() {
                 return
             }
 
-            if (!processedOriginalIntent && !intent.launchedFromRecents && (instanceStateBundles?.originalInstanceState == null || intent.intentText != null)) {
+            if (!processedOriginalIntent && !launchIntentConsumed && !intent.launchedFromRecents && (instanceStateBundles?.originalInstanceState == null || intent.intentText != null)) {
                 logcat(INFO) { "Original instance state is null, so will inspect intent for actions to take. $intent" }
                 launchNewSearchOrQuery(intent)
                 processedOriginalIntent = true
