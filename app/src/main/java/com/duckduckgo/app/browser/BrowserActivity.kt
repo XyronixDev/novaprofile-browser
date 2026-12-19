@@ -528,6 +528,19 @@ open class BrowserActivity : DuckDuckGoActivity() {
 
         super.onCreate(savedInstanceState = newInstanceState, injectDependencies = false)
 
+        // NovaProfile: arm the launch-URL fallback straight from the
+        // intent. A recreate during startup (e.g. the per-profile
+        // locale apply below) restores this activity with a non-null
+        // savedInstanceState, and showWebContent then skips the
+        // original intent entirely — the whoer/DNS request was lost
+        // and the browser opened blank. Arming here (and again on
+        // every recreated instance, from the same intent) lets the
+        // consume triggers load the page regardless.
+        intent.intentText?.let { armPendingLaunchUrl(it, mustLoad = true) }
+        intent.getStringExtra(NovaProfileSession.EXTRA_PROFILE_HOME_URL)?.let {
+            armPendingLaunchUrl(it, mustLoad = false)
+        }
+
         // NovaProfile: keep the app locales on the profile's
         // language too (the base-context wrap in attachBaseContext
         // is the primary mechanism). Set after super.onCreate so
@@ -2012,7 +2025,7 @@ open class BrowserActivity : DuckDuckGoActivity() {
                 return
             }
 
-            if (!processedOriginalIntent && instanceStateBundles?.originalInstanceState == null && !intent.launchedFromRecents) {
+            if (!processedOriginalIntent && !intent.launchedFromRecents && (instanceStateBundles?.originalInstanceState == null || intent.intentText != null)) {
                 logcat(INFO) { "Original instance state is null, so will inspect intent for actions to take. $intent" }
                 launchNewSearchOrQuery(intent)
                 processedOriginalIntent = true
