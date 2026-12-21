@@ -154,7 +154,7 @@ object FingerprintLab {
             scriptStatus: (window.__novaFp || 'missing') + (window.__novaFpErr ? ' err:' + window.__novaFpErr : ''),
             vendor: navigator.vendor || '',
             connection: (navigator.connection ? (navigator.connection.effectiveType + ' ' + navigator.connection.downlink + 'Mbps ' + navigator.connection.rtt + 'ms') : 'none'),
-            voices: (window.speechSynthesis ? String(speechSynthesis.getVoices().length) : 'none'),
+            voices: (window.speechSynthesis ? (speechSynthesis.getVoices().length + '|' + ((speechSynthesis.getVoices()[0] || {}).name || '')) : 'none'),
             webgpu: (navigator.gpu ? 'exposed' : 'hidden'),
             protoCheck: protoCheck(),
             gradientHash: gradientHash()
