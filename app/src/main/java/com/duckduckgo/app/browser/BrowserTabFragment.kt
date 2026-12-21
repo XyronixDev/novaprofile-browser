@@ -5199,6 +5199,9 @@ class BrowserTabFragment :
     /** URL this tab is showing, or null while it is still blank. */
     fun currentUrl(): String? = viewModel.url
 
+    /** The URL the WebView itself is on (null/about:blank when nothing loaded). */
+    fun webViewUrl(): String? = webView?.url
+
     /**
      * Loads [url] only when this tab is still blank; returns whether it
      * loaded. Used when a NovaProfile launch returns to this tab: the
