@@ -201,7 +201,7 @@ fun FingerprintLabScreen(
                     if (n > 0) {
                         "$n worker script(s) spoofed this session"
                     } else {
-                        "No worker script seen yet"
+                        "Not verified yet — browse a site, then reopen this check"
                     }
                 },
                 run {
@@ -400,26 +400,54 @@ fun FingerprintLabScreen(
             LabRow(
                 "Battery",
                 r.battery.ifBlank { "(empty)" },
-                if (r.battery == "none" || r.battery == "error") "Info" else "Spoofed",
-                if (r.battery == "none" || r.battery == "error") null else true
+                when {
+                    r.battery == "none" || r.battery == "error" -> "Info"
+                    r.battery == "${55 + (profile.id % 40)}% discharging" -> "Spoofed"
+                    else -> "Exposed"
+                },
+                when {
+                    r.battery == "none" || r.battery == "error" -> null
+                    else -> r.battery == "${55 + (profile.id % 40)}% discharging"
+                }
             ),
             LabRow(
                 "Network info",
                 r.connection.ifBlank { "(empty)" },
-                if (r.connection == "none") "Info" else "Spoofed",
-                if (r.connection == "none") null else true
+                when {
+                    r.connection == "none" -> "Info"
+                    r.connection == "4g ${8 + (profile.id % 5)}Mbps ${50 + (profile.id % 8) * 10}ms" -> "Spoofed"
+                    else -> "Exposed"
+                },
+                when {
+                    r.connection == "none" -> null
+                    else -> r.connection == "4g ${8 + (profile.id % 5)}Mbps ${50 + (profile.id % 8) * 10}ms"
+                }
             ),
             LabRow(
                 "Speech voices",
-                r.voices.ifBlank { "(empty)" },
-                if (r.voices == "none") "Info" else "Spoofed",
-                if (r.voices == "none") null else true
+                r.voices.replace("|", " · ").ifBlank { "(empty)" },
+                when {
+                    r.voices == "none" -> "Info"
+                    r.voices.startsWith("2|Google ") -> "Spoofed"
+                    else -> "Exposed"
+                },
+                when {
+                    r.voices == "none" -> null
+                    else -> r.voices.startsWith("2|Google ")
+                }
             ),
             LabRow(
                 "Storage quota",
                 r.storageQuota.ifBlank { "(empty)" },
-                if (r.storageQuota == "none" || r.storageQuota == "error") "Info" else "Spoofed",
-                if (r.storageQuota == "none" || r.storageQuota == "error") null else true
+                when {
+                    r.storageQuota == "none" || r.storageQuota == "error" -> "Info"
+                    r.storageQuota == "${2048 + (profile.id % 5) * 512} MB" -> "Spoofed"
+                    else -> "Exposed"
+                },
+                when {
+                    r.storageQuota == "none" || r.storageQuota == "error" -> null
+                    else -> r.storageQuota == "${2048 + (profile.id % 5) * 512} MB"
+                }
             ),
             LabRow(
                 "WebGPU",
@@ -430,8 +458,8 @@ fun FingerprintLabScreen(
             LabRow(
                 "Gradient canvas",
                 r.gradientHash.ifBlank { "(empty)" },
-                if (profile.canvasMode == "noise") "Spoofed" else "Info",
-                if (profile.canvasMode == "noise") true else null
+                "Info",
+                null
             ),
             LabRow(
                 "Fingerprint script",
@@ -492,28 +520,6 @@ fun FingerprintLabScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Button(
-                onClick = { runCheck() },
-                enabled = !running,
-                colors = ButtonDefaults.buttonColors(containerColor = GoGreen),
-                shape = RoundedCornerShape(28.dp),
-                modifier = Modifier.fillMaxWidth().height(48.dp)
-            ) {
-                if (running) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(Modifier.size(8.dp))
-                    Text("Checking… (about 3s)")
-                } else {
-                    Icon(Icons.Filled.Refresh, null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.size(8.dp))
-                    Text(if (result == null) "Run fingerprint check" else "Run again")
-                }
-            }
-            Spacer(Modifier.height(8.dp))
             // Open whoer.net in this profile's browser (v2.1) — the same
             // public check the reference screenshots use.
             Button(
@@ -531,16 +537,7 @@ fun FingerprintLabScreen(
                 Spacer(Modifier.size(8.dp))
                 Text("Check on whoer.net")
             }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = onOpenDnsCheck,
-                shape = RoundedCornerShape(28.dp),
-                modifier = Modifier.fillMaxWidth().height(48.dp)
-            ) {
-                Icon(Icons.Filled.Language, null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.size(8.dp))
-                Text("Run DNS leak check")
-            }
+
             Spacer(Modifier.height(12.dp))
             if (rows.isEmpty()) {
                 Column(
@@ -557,15 +554,25 @@ fun FingerprintLabScreen(
                 }
             }
             score?.let {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Spoof score: $it%",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        color = if (it >= 70) GoGreenDark else Color(0xFFD93025)
-                    )
-                    Spacer(Modifier.size(8.dp))
-                    Text("$goodCount of ${scored.size} checks spoofed", color = GoGreyText)
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Verified spoofed: $goodCount of ${scored.size}",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            color = if (it >= 70) GoGreenDark else Color(0xFFD93025)
+                        )
+                        Spacer(Modifier.size(8.dp))
+                        Text("($it% of verifiable checks)", color = GoGreyText)
+                    }
+                    val unverified = rows.size - scored.size
+                    if (unverified > 0) {
+                        Text(
+                            "$unverified check(s) could not be verified here — not counted",
+                            color = GoGreyText,
+                            fontSize = 12.sp
+                        )
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
             }
