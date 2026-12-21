@@ -673,12 +673,13 @@ open class BrowserActivity : DuckDuckGoActivity() {
                             // URL (whoer/DNS/home) just opened; keep
                             // the URL so the fresh seeded tab loads it.
                             intent.intentText?.let { armPendingLaunchUrl(it, mustLoad = true) }
+                            tabIdsBeforeClear = tabs.map { it.tabId }.toSet()
                             profileTabClearInFlight = true
                             viewModel.clearAllTabsForProfileSwitch()
                             return@collectLatest
                         }
                     }
-                    if (tabs.isEmpty()) {
+                    if (profileTabClearInFlight && tabs.none { it.tabId in tabIdsBeforeClear }) {
                         profileTabClearInFlight = false
                     }
                     tabManager.onTabsChanged(tabs)
@@ -1036,6 +1037,14 @@ open class BrowserActivity : DuckDuckGoActivity() {
     // dropped: the clear can delete the very tab that already holds
     // the URL, and the seeded tab has to load it instead.
     private var profileTabClearInFlight = false
+
+    // Tab ids present when a profile-switch clear was issued. The
+    // clear is done as soon as an emission contains none of them —
+    // waiting for the empty-list emission alone can stall for
+    // seconds (or forever, if LiveData conflates the empty list
+    // with the seeded one), and every launch-URL consume waits on
+    // this flag.
+    private var tabIdsBeforeClear: Set<String> = emptySet()
     private var pendingUrlRetries = 0
 
     // True when the pending URL is an explicit launch request
@@ -1174,20 +1183,20 @@ open class BrowserActivity : DuckDuckGoActivity() {
     private fun consumePendingProfileHomeUrl() {
         val homeUrl = pendingProfileHomeUrl ?: return
         val tab = currentTab
-        // Only the selected tab may consume the launch URL. During a
-        // profile-switch clear, currentTab can still point at a stale
-        // fragment that clearStaleTabs has already removed; loading
-        // whoer into that doomed tab would clear the pending URL and
-        // leave the seeded tab blank. Wait for the selected tab.
-        val selectedTabId = viewModel.selectedTab.value?.tabId
-        // The tab must still be listed: a fragment the profile-switch
-        // clear already removed can briefly keep a live view while
-        // selectedTab still points at it, and loading whoer into it
-        // would clear the pending URL and strand the seeded tab.
-        val listedTabs = viewModel.tabs.value
-        val tabStillListed = swipingTabsFeature.isEnabled || listedTabs == null || listedTabs.any { it.tabId == tab?.tabId }
-        if (tab == null || !tabStillListed || (selectedTabId != null && tab.tabId != selectedTabId)) {
-            if (pendingUrlRetries < 200) {
+        // Only the visible, still-attached tab may consume the
+        // launch URL. During a profile-switch clear, currentTab can
+        // briefly point at a fragment clearStaleTabs already
+        // removed; loading whoer into that doomed tab would clear
+        // the pending URL and strand the seeded tab. The fragment
+        // manager answers synchronously — the tabs/selectedTab
+        // LiveData values can lag seconds behind a busy Room queue
+        // at browser start, which left whoer unloaded that long.
+        val retryBudget = if (pendingUrlMustLoad) 600 else 200
+        val tabReady = tab != null &&
+            supportFragmentManager.findFragmentByTag(tab.tabId) == tab &&
+            tab.isVisible
+        if (!tabReady) {
+            if (pendingUrlRetries < retryBudget) {
                 pendingUrlRetries++
                 schedulePendingLaunchRetry()
             }
@@ -1196,7 +1205,7 @@ open class BrowserActivity : DuckDuckGoActivity() {
         if (profileTabClearInFlight) {
             // The clear can delete this tab; wait for the seeded
             // tab instead of loading into a doomed tab.
-            if (pendingUrlRetries < 200) {
+            if (pendingUrlRetries < retryBudget) {
                 pendingUrlRetries++
                 schedulePendingLaunchRetry()
             }
@@ -1205,7 +1214,7 @@ open class BrowserActivity : DuckDuckGoActivity() {
         if (tab.view == null) {
             // The fragment transaction may not have created the view
             // yet; retry instead of losing the URL.
-            if (pendingUrlRetries < 200) {
+            if (pendingUrlRetries < retryBudget) {
                 pendingUrlRetries++
                 schedulePendingLaunchRetry()
             }
@@ -1218,7 +1227,10 @@ open class BrowserActivity : DuckDuckGoActivity() {
             launchIntentConsumed = true
             return
         }
-        if (pendingUrlMustLoad && tab.currentUrl() != homeUrl) {
+        val webViewUrl = tab.webViewUrl()
+        if (pendingUrlMustLoad && webViewUrl != homeUrl &&
+            (webViewUrl.isNullOrBlank() || webViewUrl == "about:blank" || tab.currentUrl() != homeUrl)
+        ) {
             // Explicit launch request (whoer/DNS): the stock
             // new-tab path lost it, so show it in the current tab
             // rather than leaving a blank browser.
@@ -1392,6 +1404,10 @@ open class BrowserActivity : DuckDuckGoActivity() {
             // on screen if the stock new-tab path loses it to a
             // tab clear or an insert race.
             armPendingLaunchUrl(sharedText, mustLoad = true)
+            // Drive the fallback now as well: when a tab is already
+            // on screen this loads whoer/DNS immediately instead of
+            // waiting for the next observer trigger.
+            consumePendingProfileHomeUrl()
             isDuckChatVisible = false
             if (intent.getBooleanExtra(ShortcutBuilder.SHORTCUT_EXTRA_ARG, false)) {
                 logcat { "Shortcut opened with url $sharedText" }
@@ -1543,12 +1559,13 @@ open class BrowserActivity : DuckDuckGoActivity() {
                         // fresh seeded tab loads it instead of
                         // leaving a blank browser.
                         intent.intentText?.let { armPendingLaunchUrl(it, mustLoad = true) }
+                        tabIdsBeforeClear = it.map { t -> t.tabId }.toSet()
                         profileTabClearInFlight = true
                         viewModel.clearAllTabsForProfileSwitch()
                         return@observe
                     }
                 }
-                if (it.isNullOrEmpty()) {
+                if (profileTabClearInFlight && it.orEmpty().none { t -> t.tabId in tabIdsBeforeClear }) {
                     profileTabClearInFlight = false
                 }
                 clearStaleTabs(it)
