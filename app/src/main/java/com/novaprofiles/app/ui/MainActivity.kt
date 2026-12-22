@@ -1827,9 +1827,7 @@ private fun ProfilesScreen(
     onRetryDirect: () -> Unit = {}
 ) {
     var filterOpen by remember { mutableStateOf(false) }
-    val allTags = profiles.flatMap {
-        it.tags.split(",").map { t -> t.trim() }.filter { t -> t.isNotEmpty() }
-    }.distinct().sorted()
+
     val shown = profiles.filter {
         when (filter) {
             ProfileFilter.ALL -> true
@@ -1920,31 +1918,7 @@ private fun ProfilesScreen(
                                 }
                             }
                         }
-                        if (allTags.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                for (tag in allTags) {
-                                    val selected = query.equals(tag, ignoreCase = true)
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(if (selected) GoGreen else Color.White)
-                                            .clickable { onQuery(if (selected) "" else tag) }
-                                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                                    ) {
-                                        Text(
-                                            "#$tag",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (selected) Color.White else GoGreenDark,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                        }
+
                         if (filter != ProfileFilter.ALL) {
                             Text(
                                 when (filter) {
@@ -2141,42 +2115,9 @@ private fun ProfileCard(
                                 )
                             }
                         }
-                        if (profile.lastWhoerScore >= 0) {
-                            Spacer(Modifier.width(6.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(
-                                        when {
-                                            profile.lastWhoerScore >= 90 -> Color(0xFFD9F2E5)
-                                            profile.lastWhoerScore >= 70 -> Color(0xFFFFF3D6)
-                                            else -> Color(0xFFFDE3E3)
-                                        }
-                                    )
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    "Whoer ${profile.lastWhoerScore}%",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = GoTitle,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
+
                     }
-                    if (profile.tags.isNotBlank()) {
-                        Text(
-                            profile.tags.split(",").map { it.trim() }
-                                .filter { it.isNotEmpty() }
-                                .joinToString("  ") { "#$it" },
-                            fontSize = 10.sp,
-                            color = GoGreenDark,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+
                     Spacer(Modifier.height(2.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Storage, null, tint = GoGreyText, modifier = Modifier.size(11.dp))
@@ -4073,26 +4014,7 @@ private fun OverviewSection(draft: Profile, onDraft: (Profile) -> Unit) {
                         colors = ButtonDefaults.buttonColors(containerColor = GoGreen),
                         modifier = Modifier.fillMaxWidth()
     ) { Text("NEW FINGERPRINT") }
-    Text("Tags", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = GoTitle)
-    OutlinedTextField(
-        value = draft.tags,
-        onValueChange = { onDraft(draft.copy(tags = it)) },
-        placeholder = { Text("e.g. usa, shop, warm", color = GoGreyText, fontSize = 11.sp) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Color.White,
-            unfocusedContainerColor = Color.White,
-            focusedBorderColor = GoGreen,
-            unfocusedBorderColor = Color.Transparent
-        )
-    )
-    Text(
-        "Comma separated. Tags show on the profile card and filter the list.",
-        fontSize = 11.sp,
-        color = GoGreyText
-    )
+
     // One tap applies a real device's matching parts (model,
     // screen, GPU, cores, memory) so the profile starts
     // consistent instead of mixing phones.
